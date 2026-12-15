@@ -159,10 +159,26 @@ static const char *(*const CHECKS[])(const struct plan_ctx *) = {
 	check_folders_allowed, check_existing_data, check_data_size, check_file_limit, check_space,
 };
 
+/* A folder holds the extracted files, larger than the compressed image (#361). */
+static unsigned long long find_system_need(const struct plan_request *r, const struct source_sizes *src)
+{
+	int is_folder = !strcmp(r->system_form ? r->system_form : "", "folder");
+	return is_folder && src->system_tree > src->system ? src->system_tree : src->system;
+}
+
+/* A data image takes its size; a new userdata/ folder grows in the free space, so the smallest data must be left
+ * there, or the system fills the partition and Android cannot start (#361). Kept data takes nothing more. */
+static unsigned long long find_data_need(const struct plan_request *r)
+{
+	const char *form = r->data_form ? r->data_form : "";
+	if (!strcmp(form, "image"))
+		return r->data_size;
+	return !strcmp(form, "folder") ? PLAN_MIN_DATA : 0;
+}
+
 static unsigned long long find_need(const struct plan_request *r, const struct source_sizes *src)
 {
-	unsigned long long data = !strcmp(r->data_form ? r->data_form : "", "image") ? r->data_size : 0;
-	return src->kernel + src->initrd + src->system + data + PLAN_MARGIN;
+	return src->kernel + src->initrd + find_system_need(r, src) + find_data_need(r) + PLAN_MARGIN;
 }
 
 int validate_plan(const struct plan_request *r, const struct partition *p, const struct source_sizes *src,

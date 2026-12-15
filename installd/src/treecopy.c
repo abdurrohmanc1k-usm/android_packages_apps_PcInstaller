@@ -260,36 +260,44 @@ int copy_flat_dir(const char *src, const char *dst)
 
 /* ---- measure and remove --------------------------------------------------------------- */
 
-static unsigned long long measure_entry(const char *path, struct inode_set *seen)
+/* unit 1: the bytes of the files; a block size: each file rounded up to whole blocks and each directory one block. */
+static unsigned long long round_up(unsigned long long bytes, unsigned long long unit) { return (bytes + unit - 1) / unit * unit; }
+
+static unsigned long long measure_entry(const char *path, struct inode_set *seen, unsigned long long unit)
 {
 	struct stat st;
 	if (lstat(path, &st))
 		return 0;
 	if (S_ISREG(st.st_mode))
-		return st.st_nlink > 1 && (find_seen(seen, &st) || add_seen(seen, &st, path)) ? 0 : (unsigned long long)st.st_size;
+		return st.st_nlink > 1 && (find_seen(seen, &st) || add_seen(seen, &st, path)) ? 0
+											: round_up((unsigned long long)st.st_size, unit);
 	if (!S_ISDIR(st.st_mode))
 		return 0;
-	unsigned long long total = 0;
+	unsigned long long total = unit > 1 ? unit : 0;
 	DIR *d = opendir(path);
 	for (struct dirent *e; d && (e = readdir(d));) {
 		if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
 			continue;
 		char child[PATH_MAX];
 		snprintf(child, sizeof child, "%s/%s", path, e->d_name);
-		total += measure_entry(child, seen);
+		total += measure_entry(child, seen, unit);
 	}
 	if (d)
 		closedir(d);
 	return total;
 }
 
-unsigned long long measure_tree(const char *dir)
+static unsigned long long measure_tree_in(const char *dir, unsigned long long unit)
 {
 	struct inode_set seen = { 0 };
-	unsigned long long total = measure_entry(dir, &seen);
+	unsigned long long total = measure_entry(dir, &seen, unit);
 	free_seen(&seen);
 	return total;
 }
+
+unsigned long long measure_tree(const char *dir) { return measure_tree_in(dir, 1); }
+
+unsigned long long measure_tree_blocks(const char *dir, unsigned long long block) { return measure_tree_in(dir, block); }
 
 static int remove_one(const char *path, const struct stat *st, int flag, struct FTW *ftw)
 {

@@ -18,6 +18,9 @@ struct partition {
 /* Bytes of what gets copied from the live source. */
 struct source_sizes {
 	unsigned long long kernel, initrd, system, grub, core; /* core: GRUB's BIOS core.img */
+	/* What the system takes once extracted into a folder (each file in whole 4 KiB blocks, each directory a block):
+	 * the ISO's system.img is compressed EROFS, so its files need far more room than the image (#361). 0: unknown. */
+	unsigned long long system_tree;
 };
 
 /* What already sits in <partition>/<folder>. */

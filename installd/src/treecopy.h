@@ -13,5 +13,7 @@ int copy_tree(const char *src, const char *dst, copy_progress progress, void *ct
 int copy_flat_dir(const char *src, const char *dst);
 /* Bytes of the regular files under dir, hardlinked files once. */
 unsigned long long measure_tree(const char *dir);
+/* What the tree fills on a file system with that block size: files in whole blocks, a block per directory. */
+unsigned long long measure_tree_blocks(const char *dir, unsigned long long block);
 /* Removes a file or a directory tree; a missing path is not an error. */
 int remove_tree(const char *path);

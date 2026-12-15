@@ -8,6 +8,7 @@
 
 #include "fsprobe.h"
 #include "plan.h"
+#include "treecopy.h"
 #include "util.h"
 
 #define LOOP_MAJOR 7
@@ -130,6 +131,23 @@ static int measure_source(struct live_source *s)
 		       : 0;
 }
 
+#define FOLDER_BLOCK 4096
+
+/* The extracted system's size, for an install into a folder. Without it (the image does not mount) the plan falls
+ * back to the image's size, as before. */
+static void measure_system_tree(const struct sys_env *env, const struct sys_ops *ops, struct live_source *s)
+{
+	char image[PATH_MAX * 2], dir[PATH_MAX];
+	snprintf(image, sizeof image, "%s/system.img", s->dir);
+	snprintf(dir, sizeof dir, "%s/measure", env->work);
+	make_dirs(dir, 0700);
+	s->sizes.system_tree = 0;
+	if (ops->mount_image(env, image, dir))
+		return;
+	s->sizes.system_tree = measure_tree_blocks(dir, FOLDER_BLOCK);
+	ops->umount(env, dir);
+}
+
 static void build_source_mount(char *out, size_t cap, const struct sys_env *env)
 {
 	snprintf(out, cap, "%s/src", env->work);
@@ -144,7 +162,10 @@ int mount_live_source(const struct sys_env *env, const struct sys_ops *ops, stru
 	if (mount_any(env, ops, dev, mnt))
 		return -1;
 	snprintf(s->dir, sizeof s->dir, "%s/%s", mnt, s->folder);
-	return measure_source(s);
+	if (measure_source(s))
+		return -1;
+	measure_system_tree(env, ops, s);
+	return 0;
 }
 
 /* ---- builds --------------------------------------------------------------------------- */
