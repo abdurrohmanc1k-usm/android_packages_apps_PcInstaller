@@ -29,6 +29,8 @@ import org.lineageos.pcinstaller.core.InstallPlan
 import org.lineageos.pcinstaller.core.InstallStep
 import org.lineageos.pcinstaller.core.Partition
 import org.lineageos.pcinstaller.core.Addon
+import org.lineageos.pcinstaller.core.PackageInfo
+import org.lineageos.pcinstaller.core.PackageType
 import org.lineageos.pcinstaller.core.Patch
 import org.lineageos.pcinstaller.core.SourceInfo
 import org.lineageos.pcinstaller.core.SpaceOffer
@@ -127,7 +129,7 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun readPackageWith(client: InstallerClient, open: PackageOpener): FlowEvent =
         usePackage(open, FlowEvent::PackageFailed) { file ->
-            client.packageInfo(file).fold(FlowEvent::PackageRead, FlowEvent::PackageFailed)
+            client.packageInfo(file).fold({ info -> loadChangelogFor(info); FlowEvent.PackageRead(info) }, FlowEvent::PackageFailed)
         }
 
     /** Fetches the online update list and keeps what it has for this system. */
@@ -135,11 +137,19 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
         val running = state.value.running ?: return
         runTask {
             OnlineUpdates.fetchCatalog().fold(
-                { FlowEvent.OfferFound(Updates.findOffer(it, running, state.value.patches, state.value.addons)) },
+                { loadChangelog(); FlowEvent.OfferFound(Updates.findOffer(it, running, state.value.patches, state.value.addons)) },
                 FlowEvent::OfferFailed,
             )
         }
     }
+
+    /** "What's new" is a bonus next to an update: read once on its own thread, and a failure only leaves it out. */
+    private fun loadChangelog() {
+        if (state.value.changelog.isNotEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) { on(FlowEvent.ChangelogRead(OnlineUpdates.fetchChangelog())) }
+    }
+
+    private fun loadChangelogFor(info: PackageInfo) = info.takeIf { it.type == PackageType.UPDATE }?.let { loadChangelog() }
 
     /** Downloads (or resumes) an update or patch from the online list, then reads it like a picked file. */
     fun download(entry: CatalogEntry) {

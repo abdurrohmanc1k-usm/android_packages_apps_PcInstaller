@@ -51,6 +51,8 @@ data class FlowState(
     /** Installed system: its build and edition, and what the online list offers (null until checked). */
     val running: RunningBuild? = null,
     val offer: Offer? = null,
+    /** The changelog of the update list's README; empty until read or when it cannot be. */
+    val changelog: List<ChangelogSection> = emptyList(),
     /** While Task.DOWNLOAD runs. */
     val download: DownloadProgress? = null,
     /** The startup menu screen: what pc-installd read (null while loading), and the install to remove. */
@@ -140,6 +142,7 @@ sealed interface FlowEvent {
     data object AddonRemoveStarted : FlowEvent
     data class OfferFound(val offer: Offer) : FlowEvent
     data class OfferFailed(val error: InstallError) : FlowEvent
+    data class ChangelogRead(val sections: List<ChangelogSection>) : FlowEvent
     data object DownloadStarted : FlowEvent
     data class DownloadFailed(val error: InstallError) : FlowEvent
     data class DownloadProgressed(val progress: DownloadProgress) : FlowEvent
@@ -237,6 +240,7 @@ object InstallerFlow {
         FlowEvent.AddonRemoveStarted -> startTask(s, Task.REMOVE_ADDON)
         is FlowEvent.OfferFound -> s.copy(offer = e.offer, error = null)
         is FlowEvent.OfferFailed -> s.copy(offer = null, error = e.error)
+        is FlowEvent.ChangelogRead -> s.copy(changelog = e.sections)
         // A download ends in PackageRead (the package screen) or DownloadFailed, never in Installed.
         FlowEvent.DownloadStarted -> startTask(s.copy(error = null, download = null), Task.DOWNLOAD)
         is FlowEvent.DownloadFailed -> s.copy(screen = Screen.UPDATE_HOME, download = null, error = shownError(e.error))

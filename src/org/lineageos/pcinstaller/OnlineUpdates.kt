@@ -9,12 +9,17 @@ import java.io.StringReader
 import org.lineageos.pcinstaller.core.Catalog
 import org.lineageos.pcinstaller.core.CatalogAddon
 import org.lineageos.pcinstaller.core.CatalogEntry
+import org.lineageos.pcinstaller.core.Changelog
+import org.lineageos.pcinstaller.core.ChangelogSection
 import org.lineageos.pcinstaller.core.DaemonResult
 import org.lineageos.pcinstaller.core.InstallError
 
 /** The online update list (github.com/mateusseiboth/lineage-pc-updates); PackageDownload fetches its files. */
 object OnlineUpdates {
-    private const val CATALOG_URL = "https://raw.githubusercontent.com/mateusseiboth/lineage-pc-updates/main/updates.json"
+    private const val REPOSITORY_URL = "https://raw.githubusercontent.com/mateusseiboth/lineage-pc-updates/main/"
+    private const val CATALOG_URL = REPOSITORY_URL + "updates.json"
+    /** Its "## Changelog" is the one changelog of the releases. */
+    private const val README_URL = REPOSITORY_URL + "README.md"
     private const val CONNECT_TIMEOUT_MS = 15_000
     /** A mirror that sends nothing for this long is left for another one (PackageDownload). */
     private const val READ_TIMEOUT_MS = 20_000
@@ -30,6 +35,10 @@ object OnlineUpdates {
         return runCatching { parseCatalog(readJson(text) as Map<*, *>) }
             .fold({ DaemonResult.Ok(it) }, { DaemonResult.Failed(InstallError.CATALOG_UNREADABLE) })
     }
+
+    /** The changelog of the list's README; empty when it cannot be fetched or read. Blocks; call it off the main thread. */
+    fun fetchChangelog(): List<ChangelogSection> =
+        runCatching { open(README_URL).use { it.bufferedReader().readText() } }.map(Changelog::parse).getOrDefault(emptyList())
 
     private fun parseCatalog(json: Map<*, *>): Catalog {
         val updates = json["updates"] as? Map<*, *> ?: emptyMap<String, Any>()

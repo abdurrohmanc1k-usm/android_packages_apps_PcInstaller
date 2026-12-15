@@ -191,6 +191,9 @@
     <string name="error_file_unreadable">The file could not be opened. Choose it again.</string>
     <string name="check_for_updates">Check for updates</string>
     <string name="up_to_date">Your system is up to date.</string>
+    <string name="whats_new">What\'s new</string>
+    <string name="whats_new_installed">What\'s new in this version</string>
+    <string name="close">Close</string>
     <string name="offer_update_title">New version available</string>
     <string name="offer_details">Version %1$s, %2$s</string>
     <string name="offer_download">Download</string>

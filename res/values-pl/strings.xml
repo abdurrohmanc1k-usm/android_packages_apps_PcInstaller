@@ -143,6 +143,9 @@
     <string name="error_file_unreadable">Nie udało się otworzyć pliku. Wybierz go ponownie.</string>
     <string name="check_for_updates">Sprawdź dostępność aktualizacji</string>
     <string name="up_to_date">Twój system jest aktualny.</string>
+    <string name="whats_new">Co nowego</string>
+    <string name="whats_new_installed">Co nowego w tej wersji</string>
+    <string name="close">Zamknij</string>
     <string name="offer_update_title">Dostępna nowa wersja</string>
     <string name="offer_details">Wersja %1$s, %2$s</string>
     <string name="offer_download">Pobierz</string>

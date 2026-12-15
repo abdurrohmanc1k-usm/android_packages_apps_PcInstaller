@@ -1,5 +1,9 @@
 package org.lineageos.pcinstaller.core
 
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+
 /** The running system as the update list names it, read on the device (build.prop and the installed apps). */
 data class RunningBuild(
     /** ro.build.date.utc in seconds: when the system was built, shown as a date. */
@@ -119,4 +123,125 @@ object Updates {
 
     private fun isApplied(entry: CatalogEntry, applied: List<Patch>): Boolean =
         applied.any { it.name == entry.name && it.version == entry.version }
+}
+
+/** How a changelog line is laid out: a paragraph, a bullet, or a bullet under a bullet. */
+enum class ChangeKind { PARAGRAPH, BULLET, SUB_BULLET }
+
+/** The markdown the changelog uses: **bold** and `code`; a link keeps only its text. */
+enum class ChangeStyle { PLAIN, BOLD, CODE }
+
+data class ChangeSpan(val text: String, val style: ChangeStyle)
+
+data class ChangeLine(val kind: ChangeKind, val spans: List<ChangeSpan>)
+
+/**
+ * One "### <version> <note>" section of the changelog. version is the release stamp (20261214-1847), note what
+ * follows it ("(withdrawn)"), flavor the edition a note like "(microG edition)" names, or null for every edition.
+ */
+data class ChangelogSection(val version: String, val note: String, val lines: List<ChangeLine>, val flavor: String? = null) {
+    fun isFor(edition: String): Boolean = flavor == null || flavor == edition
+}
+
+/** The "## Changelog" of the update list's README (github.com/mateusseiboth/lineage-pc-updates), newest first. */
+object Changelog {
+    private const val HEADING = "## Changelog"
+    private val SECTION = Regex("""###\s+(\S+)\s*(.*)""")
+    private val BULLET = Regex("""(\s*)[-*]\s+(.*)""")
+    private val INLINE = Regex("""\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)]\([^)]*\)""")
+    private val STAMP = Regex("""\d{8}-\d{4}""")
+    private val STAMP_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")
+
+    /** Release stamps are the build machine's clock (after_build_isos.sh, date +%Y%m%d-%H%M), GMT-4. */
+    private val STAMP_ZONE = ZoneOffset.ofHours(-4)
+
+    /**
+     * A release is stamped after its build starts, up to half a day later; a rebuilt one was stamped up to an hour
+     * before its build date. A build with no section in that window (one never released) has none.
+     */
+    private const val STAMP_EARLY_SECONDS = 3600L
+    private const val STAMP_LATE_SECONDS = 13 * 3600L
+
+    /** Headings that name one edition. */
+    private val EDITION_NOTES = mapOf("microG edition" to "microg", "Google apps edition" to "gapps")
+
+    /** The sections whose heading starts with a release stamp, in the README's order; empty without a changelog. */
+    fun parse(readme: String): List<ChangelogSection> {
+        val sections = mutableListOf<SectionReader>()
+        readme.lineSequence().dropWhile { it.trim() != HEADING }.drop(1).takeWhile { !it.startsWith("## ") }.forEach { line ->
+            SECTION.matchEntire(line.trim())?.let { sections += SectionReader(it.groupValues[1], it.groupValues[2].trim()) }
+                ?: sections.lastOrNull()?.add(line)
+        }
+        return sections.filter { STAMP.matches(it.version) }.map { it.build() }
+    }
+
+    /**
+     * The section of the running system: the oldest one of its edition stamped from an hour before its build
+     * (ro.system.build.date.utc) to 13 hours after it. The system does not carry its stamp, so it is told by time.
+     */
+    fun findInstalled(sections: List<ChangelogSection>, running: RunningBuild): ChangelogSection? {
+        val build = running.build.toLongOrNull() ?: return null
+        val window = (build - STAMP_EARLY_SECONDS)..(build + STAMP_LATE_SECONDS)
+        return sections.filter { it.isFor(running.flavor) && stampSeconds(it.version)?.let { stamp -> stamp in window } == true }
+            .minByOrNull { it.version }
+    }
+
+    /** What changed after the running system up to the offered version, newest first; only the offered one when the running one is unknown. */
+    fun findNews(sections: List<ChangelogSection>, running: RunningBuild, offered: String): List<ChangelogSection> {
+        val installed = findInstalled(sections, running)?.version ?: return sections.filter { it.version == offered }
+        return sections.filter { it.isFor(running.flavor) && it.version > installed && it.version <= offered }
+            .sortedByDescending { it.version }
+    }
+
+    private fun stampSeconds(version: String): Long? =
+        runCatching { LocalDateTime.parse(version, STAMP_FORMAT).toEpochSecond(STAMP_ZONE) }.getOrNull()
+
+    /** **bold**, `code` and [text](url) in a line; the rest is plain text. */
+    fun readSpans(text: String): List<ChangeSpan> {
+        val spans = mutableListOf<ChangeSpan>()
+        var at = 0
+        INLINE.findAll(text).forEach { match ->
+            spans += plain(text.substring(at, match.range.first))
+            spans += styled(match)
+            at = match.range.last + 1
+        }
+        spans += plain(text.substring(at))
+        return spans
+    }
+
+    private fun plain(text: String): List<ChangeSpan> = listOfNotNull(text.takeIf { it.isNotEmpty() }?.let { ChangeSpan(it, ChangeStyle.PLAIN) })
+
+    private fun styled(match: MatchResult): ChangeSpan {
+        val (bold, code, link) = match.destructured
+        val (text, style) = listOf(bold to ChangeStyle.BOLD, code to ChangeStyle.CODE, link to ChangeStyle.PLAIN).first { it.first.isNotEmpty() }
+        return ChangeSpan(text, style)
+    }
+
+    /** The lines of one section: a bullet or a paragraph starts a line, the lines after it continue it up to a blank one. */
+    private class SectionReader(val version: String, val note: String) {
+        private val lines = mutableListOf<Pair<ChangeKind, StringBuilder>>()
+        private var isOpen = false
+
+        fun add(line: String) {
+            val bullet = BULLET.matchEntire(line)
+            when {
+                line.isBlank() -> isOpen = false
+                bullet != null -> start(kindOf(bullet.groupValues[1]), bullet.groupValues[2])
+                isOpen -> lines.last().second.append(' ').append(line.trim())
+                else -> start(ChangeKind.PARAGRAPH, line)
+            }
+        }
+
+        private fun kindOf(indent: String) = ChangeKind.SUB_BULLET.takeIf { indent.length >= 2 } ?: ChangeKind.BULLET
+
+        private fun start(kind: ChangeKind, text: String) {
+            lines += kind to StringBuilder(text.trim())
+            isOpen = true
+        }
+
+        fun build() = ChangelogSection(
+            version, note, lines.map { (kind, text) -> ChangeLine(kind, readSpans(text.toString())) },
+            EDITION_NOTES.entries.firstOrNull { note.contains(it.key, ignoreCase = true) }?.value,
+        )
+    }
 }

@@ -54,6 +54,19 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     received and total size, speed over the last seconds and time left, checks size and sha256 over the whole
     file, and goes on as a picked file. Otherwise: "Your system is up to date.", or a plain message when the
     list or the download cannot be reached.
+  - **What's new (#364):** the changelog is the "## Changelog" of the same repository's `README.md` (fetched
+    raw from the same branch as `updates.json`, after a check that found the list, or when an update file is
+    opened). Each `### <stamp>` section (`20261214-1847`, optionally followed by a note such as
+    `(withdrawn)` or `(microG edition)`, which limits it to that edition) holds bullets, nested bullets and
+    paragraphs with `**bold**`, `` `code` `` and links (shown as their text). The offered update tile and the
+    update file screen have a "What's new" button that opens the sections newer than the running system up to
+    the offered version, newest first, in a dialog that scrolls. When the system is up to date, "What's new in
+    this version" opens the running version's section. The running system does not carry its release stamp,
+    so its section is told by time (`Changelog.findInstalled`, core): the oldest section of its edition stamped
+    from 1 hour before to 13 hours after `ro.system.build.date.utc`, reading stamps as GMT-4 (the build
+    machines' clock). Two releases of one build, or one stamped within that window of the previous build,
+    make it show one section more; a build with no section shows only the offered one. When the README cannot
+    be fetched or has no matching section, the button is not shown and nothing else changes.
   - **Add-ons online:** the same list has an `addons` array. After "Check for updates", the Add-ons card offers
     the entries that are not installed, or installed with an older `version` (an installed add-on that has no
     version is left alone), skipping those whose `flavors` do not include the running edition. Install or Update

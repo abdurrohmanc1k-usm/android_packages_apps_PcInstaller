@@ -71,6 +71,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.lineageos.pcinstaller.R
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.withStyle
+import org.lineageos.pcinstaller.core.ChangeKind
+import org.lineageos.pcinstaller.core.ChangeLine
+import org.lineageos.pcinstaller.core.ChangeStyle
+import org.lineageos.pcinstaller.core.Changelog
+import org.lineageos.pcinstaller.core.ChangelogSection
 import org.lineageos.pcinstaller.core.BootEntry
 import org.lineageos.pcinstaller.core.BootMenu
 import org.lineageos.pcinstaller.core.CatalogEntry
@@ -113,7 +126,7 @@ fun UpdateHomeScreen(state: FlowState, busy: Boolean, actions: Actions) {
                     IconLabel(Icons.Rounded.CloudDownload, stringResource(R.string.check_for_updates))
                 }
             },
-        ) { state.offer?.let { OfferGrid(it, busy, actions) } }
+        ) { state.offer?.let { OfferGrid(it, state, busy, actions) } }
 
         CardGrid(HOME_CARD, listOf(
             { FileCard(busy, actions) },
@@ -206,13 +219,14 @@ private fun BootMenuCard(state: FlowState, busy: Boolean, actions: Actions) {
 
 /** What "Check for updates" found: a newer system and patches for this one, or that it is up to date. */
 @Composable
-private fun OfferGrid(offer: Offer, busy: Boolean, actions: Actions) {
+private fun OfferGrid(offer: Offer, state: FlowState, busy: Boolean, actions: Actions) {
     val context = LocalContext.current
-    if (offer.isEmpty) return Note(stringResource(R.string.up_to_date))
+    if (offer.isEmpty) return UpToDate(state)
     val system = listOfNotNull(offer.update).map { u ->
         composable {
             OfferTile(Icons.Rounded.SystemUpdate, stringResource(R.string.offer_update_title), null,
-                stringResource(R.string.offer_details, u.version, Texts.bytes(context, u.size)), busy) { actions.download(u) }
+                stringResource(R.string.offer_details, u.version, Texts.bytes(context, u.size)), busy,
+                news = findNews(state, u.version)) { actions.download(u) }
         }
     }
     val tiles = system + offer.patches.map { p ->
@@ -223,6 +237,19 @@ private fun OfferGrid(offer: Offer, busy: Boolean, actions: Actions) {
     }
     CardGrid(TILE_CELL, tiles, gap = 12.dp)
 }
+
+/** Up to date: the changelog of the running version, when the README has it. */
+@Composable
+private fun UpToDate(state: FlowState) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Note(stringResource(R.string.up_to_date))
+        WhatsNewButton(listOfNotNull(state.running?.let { Changelog.findInstalled(state.changelog, it) }), R.string.whats_new_installed)
+    }
+}
+
+/** The changelog from the running system up to the offered version; empty until the README was read. */
+private fun findNews(state: FlowState, version: String): List<ChangelogSection> =
+    state.running?.let { Changelog.findNews(state.changelog, it, version) }.orEmpty()
 
 /** The add-ons the online list offers for this system (after Check for updates); none until it was asked. */
 @Composable
@@ -244,7 +271,8 @@ private fun addonOfferTiles(offer: Offer?, busy: Boolean, actions: Actions): Lis
 @Composable
 private fun OfferTile(
     icon: ImageVector, title: String, body: String?, details: String, busy: Boolean,
-    buttonLabel: String = stringResource(R.string.offer_download), onDownload: () -> Unit,
+    buttonLabel: String = stringResource(R.string.offer_download), news: List<ChangelogSection> = emptyList(),
+    onDownload: () -> Unit,
 ) {
     ActionTile(isSelected = true) {
         IconTile(icon, Accent.PRIMARY, size = 44.dp)
@@ -252,6 +280,7 @@ private fun OfferTile(
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             body?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             Text(details, style = MaterialTheme.typography.bodySmall)
+            WhatsNewButton(news)
         }
         Button(onClick = onDownload, enabled = !busy) { Text(buttonLabel) }
     }
@@ -354,6 +383,7 @@ fun PackageScreen(state: FlowState, busy: Boolean, actions: Actions) {
         if (rows.isNotEmpty()) RowsCard(rows)
         ErrorNote(blocked)
         if (blocked == null) PACKAGE_NOTES[info.type]?.let { Note(stringResource(it)) }
+        if (info.type == PackageType.UPDATE && blocked == null) WhatsNewButton(findNews(state, info.version))
     }
 }
 
@@ -375,5 +405,61 @@ fun UpdateFoundScreen(state: FlowState, busy: Boolean, actions: Actions) {
         ))
         Note(stringResource(R.string.update_keeps_data).takeIf { update.isNewer } ?: stringResource(R.string.update_not_newer),
             isError = !update.isNewer)
+    }
+}
+
+/** "What's new": opens the changelog sections in a dialog that scrolls; nothing when there are none. */
+@Composable
+private fun WhatsNewButton(sections: List<ChangelogSection>, label: Int = R.string.whats_new) {
+    if (sections.isEmpty()) return
+    var isOpen by remember { mutableStateOf(false) }
+    TextButton(onClick = { isOpen = true }, modifier = Modifier.heightIn(min = BUTTON_HEIGHT)) {
+        IconLabel(Icons.Rounded.NewReleases, stringResource(label))
+    }
+    if (isOpen) ChangelogDialog(sections, stringResource(label)) { isOpen = false }
+}
+
+@Composable
+private fun ChangelogDialog(sections: List<ChangelogSection>, title: String, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        shape = CARD_SHAPE,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        icon = { Icon(Icons.Rounded.NewReleases, null, tint = MaterialTheme.colorScheme.primary) },
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                sections.forEach { ChangelogSectionText(it) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose, modifier = Modifier.heightIn(min = BUTTON_HEIGHT)) { Text(stringResource(R.string.close)) }
+        },
+    )
+}
+
+@Composable
+private fun ChangelogSectionText(section: ChangelogSection) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(listOf(section.version, section.note).filter { it.isNotEmpty() }.joinToString(" "),
+            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+        section.lines.forEach { ChangeLineText(it) }
+    }
+}
+
+private val LINE_INDENT = mapOf(ChangeKind.PARAGRAPH to 0.dp, ChangeKind.BULLET to 0.dp, ChangeKind.SUB_BULLET to 20.dp)
+private val LINE_MARK = mapOf(ChangeKind.BULLET to "\u2022", ChangeKind.SUB_BULLET to "\u25E6")
+private val SPAN_STYLES = mapOf(
+    ChangeStyle.PLAIN to SpanStyle(),
+    ChangeStyle.BOLD to SpanStyle(fontWeight = FontWeight.SemiBold),
+    ChangeStyle.CODE to SpanStyle(fontFamily = FontFamily.Monospace),
+)
+
+@Composable
+private fun ChangeLineText(line: ChangeLine) {
+    Row(Modifier.padding(start = LINE_INDENT.getValue(line.kind)), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LINE_MARK[line.kind]?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        Text(buildAnnotatedString { line.spans.forEach { withStyle(SPAN_STYLES.getValue(it.style)) { append(it.text) } } },
+            style = MaterialTheme.typography.bodyMedium)
     }
 }
