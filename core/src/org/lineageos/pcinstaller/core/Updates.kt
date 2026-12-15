@@ -12,6 +12,8 @@ data class RunningBuild(
     val build: String,
     /** gapps, microg or none. */
     val flavor: String,
+    /** ro.build.version.incremental: the release stamp without its dash (202612141847) on recent builds. */
+    val incremental: String = "",
 )
 
 /** One file of the online update list (updates.json): an update of one edition, or a patch. */
@@ -150,6 +152,7 @@ object Changelog {
     private val BULLET = Regex("""(\s*)[-*]\s+(.*)""")
     private val INLINE = Regex("""\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)]\([^)]*\)""")
     private val STAMP = Regex("""\d{8}-\d{4}""")
+    private val INCREMENTAL = Regex("""(\d{8})(\d{4})""")
     private val STAMP_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")
 
     /** Release stamps are the build machine's clock (after_build_isos.sh, date +%Y%m%d-%H%M), GMT-4. */
@@ -175,22 +178,39 @@ object Changelog {
         return sections.filter { STAMP.matches(it.version) }.map { it.build() }
     }
 
+    /** The section of the running system, when the changelog has one. */
+    fun findInstalled(sections: List<ChangelogSection>, running: RunningBuild): ChangelogSection? =
+        findInstalledVersion(sections, running, "")?.let { version -> sections.firstOrNull { it.version == version } }
+
+    /** What changed after the running system up to the offered version, newest first; only the offered one when the running one is unknown. */
+    fun findNews(sections: List<ChangelogSection>, running: RunningBuild, offered: String): List<ChangelogSection> {
+        val installed = findInstalledVersion(sections, running, offered) ?: return sections.filter { it.version == offered }
+        return sections.filter { it.isFor(running.flavor) && it.version > installed && it.version <= offered }
+            .sortedByDescending { it.version }
+    }
+
     /**
-     * The section of the running system: the oldest one of its edition stamped from an hour before its build
-     * (ro.system.build.date.utc) to 13 hours after it. The system does not carry its stamp, so it is told by time.
+     * The running system's release stamp: its incremental as yyyyMMdd-HHmm when a changelog section or the offered
+     * version (updates.json) has exactly that stamp, else guessed by time (older builds, whose incremental is
+     * their build time and not the published stamp).
      */
-    fun findInstalled(sections: List<ChangelogSection>, running: RunningBuild): ChangelogSection? {
+    fun findInstalledVersion(sections: List<ChangelogSection>, running: RunningBuild, offered: String): String? =
+        readStamp(running.incremental)?.takeIf { stamp -> stamp == offered || sections.any { it.version == stamp } }
+            ?: guessInstalled(sections, running)?.version
+
+    /** 202612141847 as 20261214-1847; null for anything else (eng.user on the oldest builds). */
+    fun readStamp(incremental: String): String? =
+        INCREMENTAL.matchEntire(incremental.trim())?.let { "${it.groupValues[1]}-${it.groupValues[2]}" }
+
+    /**
+     * The oldest section of the running edition stamped from an hour before its build (ro.system.build.date.utc)
+     * to 13 hours after it.
+     */
+    private fun guessInstalled(sections: List<ChangelogSection>, running: RunningBuild): ChangelogSection? {
         val build = running.build.toLongOrNull() ?: return null
         val window = (build - STAMP_EARLY_SECONDS)..(build + STAMP_LATE_SECONDS)
         return sections.filter { it.isFor(running.flavor) && stampSeconds(it.version)?.let { stamp -> stamp in window } == true }
             .minByOrNull { it.version }
-    }
-
-    /** What changed after the running system up to the offered version, newest first; only the offered one when the running one is unknown. */
-    fun findNews(sections: List<ChangelogSection>, running: RunningBuild, offered: String): List<ChangelogSection> {
-        val installed = findInstalled(sections, running)?.version ?: return sections.filter { it.version == offered }
-        return sections.filter { it.isFor(running.flavor) && it.version > installed && it.version <= offered }
-            .sortedByDescending { it.version }
     }
 
     private fun stampSeconds(version: String): Long? =

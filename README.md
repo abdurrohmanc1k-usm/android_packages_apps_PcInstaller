@@ -61,10 +61,13 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     paragraphs with `**bold**`, `` `code` `` and links (shown as their text). The offered update tile and the
     update file screen have a "What's new" button that opens the sections newer than the running system up to
     the offered version, newest first, in a dialog that scrolls. When the system is up to date, "What's new in
-    this version" opens the running version's section. The running system does not carry its release stamp,
-    so its section is told by time (`Changelog.findInstalled`, core): the oldest section of its edition stamped
-    from 1 hour before to 13 hours after `ro.system.build.date.utc`, reading stamps as GMT-4 (the build
-    machines' clock). Two releases of one build, or one stamped within that window of the previous build,
+    this version" opens the running version's section. The running version is `ro.build.version.incremental`
+    read as `yyyyMMdd-HHmm` (`build-all.sh` sets `BUILD_NUMBER` to the release stamp, so 20261214-1847 has
+    `202612141847`) when a changelog section or the offered version has exactly that stamp
+    (`Changelog.findInstalledVersion`, core). Older builds carry their build time there (or `eng.<user>`), not
+    the published stamp, so their section is told by time: the oldest section of their edition stamped from
+    1 hour before to 13 hours after `ro.system.build.date.utc`, reading stamps as GMT-4 (the build machines'
+    clock). For those, two releases of one build, or one stamped within that window of the previous build,
     make it show one section more; a build with no section shows only the offered one. When the README cannot
     be fetched or has no matching section, the button is not shown and nothing else changes.
   - **Add-ons online:** the same list has an `addons` array. After "Check for updates", the Add-ons card offers
