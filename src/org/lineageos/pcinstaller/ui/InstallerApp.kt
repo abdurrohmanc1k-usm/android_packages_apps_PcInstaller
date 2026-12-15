@@ -45,7 +45,7 @@ private val SCREEN_STEPS = mapOf(
 )
 
 /** Formatting a disk and creating its boot partition happen on the disk step; installing is the last one. */
-private val TASK_STEPS = mapOf(Task.INSTALL to 4, Task.UPDATE to 4, Task.FORMAT_DISK to 1, Task.CREATE_ESP to 1)
+private val TASK_STEPS = mapOf(Task.INSTALL to 4, Task.UPDATE to 4, Task.FORMAT_DISK to 1, Task.CREATE_ESP to 1, Task.CREATE_PARTITION to 1)
 
 /** Where the screens are going: steps only grow, so a screen further along slides in from the right. */
 private val SCREEN_ORDER = mapOf(
@@ -127,6 +127,9 @@ fun InstallerApp(viewModel: InstallerViewModel, isLive: Boolean, onReboot: () ->
         askCreateEsp = viewModel::askCreateEsp,
         cancelCreateEsp = viewModel::cancelCreateEsp,
         confirmCreateEsp = viewModel::confirmCreateEsp,
+        askUseSpace = viewModel::askUseSpace,
+        cancelUseSpace = viewModel::cancelUseSpace,
+        confirmUseSpace = viewModel::confirmUseSpace,
         setKeepSettings = viewModel::setKeepSettings,
         start = viewModel::start,
         back = viewModel::back,

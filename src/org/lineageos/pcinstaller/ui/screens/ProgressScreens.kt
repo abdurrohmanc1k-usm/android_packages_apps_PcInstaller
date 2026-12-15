@@ -32,6 +32,7 @@ private val TASK_TITLES = mapOf(
     Task.REMOVE_ADDON to R.string.removing_addon_title,
     Task.FORMAT_DISK to R.string.formatting_title,
     Task.CREATE_ESP to R.string.esp_progress_title,
+    Task.CREATE_PARTITION to R.string.space_progress_title,
 )
 
 /** Only the installs and updates from a USB drive need the drive to stay in. Downloads: DownloadingScreen. */
@@ -46,6 +47,7 @@ private val TASK_BODIES = mapOf(
     Task.REMOVE_ADDON to R.string.package_progress_body,
     Task.FORMAT_DISK to R.string.disk_task_body,
     Task.CREATE_ESP to R.string.disk_task_body,
+    Task.CREATE_PARTITION to R.string.disk_task_body,
 )
 
 /** The tasks with a list of steps to tick off. */

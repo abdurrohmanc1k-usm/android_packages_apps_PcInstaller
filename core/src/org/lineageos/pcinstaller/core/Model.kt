@@ -67,7 +67,14 @@ data class DiskInfo(
     val partitionCount: Int,
     val hasEsp: Boolean,
     val isEmpty: Boolean,
+    /** Unpartitioned space a partition for LineageOS can be created in (none on the live drive or an empty disk). */
+    val freeSpaces: List<FreeGap> = emptyList(),
+    /** How many more partitions the table takes (MBR: four primary ones). */
+    val freeSlots: Int = 0,
 )
+
+/** Free space the person clicked to make a partition for LineageOS in; withEsp: a boot partition goes first. */
+data class SpaceOffer(val disk: DiskInfo, val gap: FreeGap, val withEsp: Boolean)
 
 /** What <partition>/<folder> already holds. */
 data class InstallState(val hasSystem: Boolean, val hasData: Boolean, val oldSystemBytes: Long)
@@ -256,6 +263,8 @@ enum class InstallError(val code: String) {
     DATA_FAILED("data_failed"),
     ESP_FAILED("esp_failed"),
     ESP_NO_SPACE("esp_no_space"),
+    /** A partition in free space could not be made, or the free space changed. */
+    PARTITION_FAILED("partition_failed"),
     /** The disk is in use, is the live drive, or the disk service refused it. */
     DISK_BUSY("disk_busy"),
     /** The disk to format has partitions or a file system now. */

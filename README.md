@@ -22,9 +22,18 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     GPT table, a 512 MiB boot partition (FAT32, type EFI system partition) and the rest as an ext4 partition labeled
     `lineage`, and lists that partition for the install. The app checks that the disk is still empty right before it
     writes (it reads the disks again); pc-disksd's own check of the disk that holds the system is the second line.
-  - **No boot partition (`no_esp`):** on a disk with a GPT table and no EFI system partition the form offers
+  - **No boot partition (`no_esp`):** on a disk with a GPT or MBR table and no EFI system partition the form offers
     "Create the boot partition": 512 MiB in the free gap nearest the start of the disk, never by shrinking or moving
-    a partition (`esp_no_space` when no gap of 260 MiB fits). A disk with an MBR table still needs Legacy mode.
+    a partition (`esp_no_space` when no gap of 260 MiB fits, or an MBR table has its four primary entries used). It
+    is typed `C12A7328-...` on GPT and `0xef` on MBR; UEFI starts from either (#361).
+  - **Free space (#361):** every unpartitioned gap of at least 1 GiB (primary space only; on MBR only while a primary
+    entry is free) is a "Free space" tile under its disk. Clicking it asks "Create a partition for LineageOS?", naming
+    the size and the disk; it then makes an ext4 partition labeled `lineage` over the whole gap through pc-disksd and
+    opens its options, as if the person had picked it. On UEFI with no boot partition on any other disk, a 512 MiB
+    boot partition is made first at the start of that gap. Before writing, the app reads the disks again and refuses
+    a gap that changed (`partition_failed`), a full table, the live drive, or a gap smaller than the system, the
+    smallest data and the margin (plus the boot partition); the tile already says when it is too small. Nothing
+    else on the disk is touched.
   - **Keep the settings:** a checkbox on the install screen (on by default, live installs only). See "Keep the
     settings" below.
 - **Window:** a centered, adaptive container (`ui/components/Shell.kt`): a step rail on the left (Welcome, Disk,
@@ -324,7 +333,7 @@ data lines, then `OK` or `ERR code=<error>`.
 | `INFO` | `INFO version=4 uefi= secure_boot= mok_enrolled= mok_queued= live= source= folder= kernel= initrd= system= installed= install_part= install_folder= install_system=image/folder install_version= install_build_utc=` | the live source (sizes in bytes) or the running install; `mok_enrolled`: shim trusts the source's key, `mok_queued`: MokManager will ask for it (both 0 without a source or UEFI) |
 | `LIST` | `PART name= disk= fs= label= size= free= esp= source= usable= reason= folders= max_file=` | one per partition or whole-disk file system; `reason` is an error code when `usable=0` |
 | `INSPECT part= folder=` | `STATE system= data= old=<bytes>` | what the folder already holds |
-| `CHECK part= folder= system=image/folder data=image/folder/keep data_size= encrypt=0/1` | `PLAN mode=install/update need= free= boot=uefi/bios esp=` | validates without writing |
+| `CHECK part= folder= system=image/folder data=image/folder/keep data_size= encrypt=0/1` | `PLAN mode=install/update need= free= boot=uefi/bios esp=` | validates without writing; `need` is kernel, initrd, the system (`system=folder`: the extracted files, measured once from the source's image in whole 4 KiB blocks, as the compressed EROFS image is far smaller), the data (`image`: its size, a new `folder`: 2 GiB left free for it, `keep`: nothing) and a 256 MiB margin (#361) |
 | `INSTALL` (same fields as `CHECK`, plus `keep_settings=0/1 carry0= ... carry6=`) | `PROGRESS step=prepare/kernel/system/data/boot/finish percent=0..100` | validates again, then installs or updates; `keep_settings=1` with the blob in `carry0..carry6` (pieces of at most 160 bytes, joined in order, 1024 bytes in all) keeps the live session's settings (see "Keep the settings") |
 | `UNINSTALL part= folder=` | `PROGRESS step=prepare/remove/boot/finish percent=` | removes the install and its menu entries |
 | `FIND_UPDATE` | `UPDATE source= version= build_utc= current_version= current_utc= newer=0/1 mok_enrolled= mok_queued=` | installed system: finds a live USB drive and makes it the source of the next `INSTALL` |
@@ -379,7 +388,8 @@ hint), `mount_failed_generic` (any other file system), `copy_failed`, `data_fail
 `wrong_flavor`, `wrong_base`, `no_room`, `io`. The app adds `daemon_unreachable`, `file_unreadable` (the
 picked file cannot be opened), `network` and `catalog_unreadable` (the online list), `download_failed` and
 `download_damaged` (size or sha256 not the list's), and for the disk work through pc-disksd `disk_busy` (the disk is
-the live drive, in use, or protected), `disk_not_empty`, `format_disk_failed` and `esp_no_space`. Each has a one or two sentence text in
+the live drive, in use, or protected), `disk_not_empty`, `format_disk_failed`, `esp_no_space` and `partition_failed`
+(a partition in free space could not be made, or the space changed). Each has a one or two sentence text in
 `res/values*/strings.xml`.
 
 ### Keep the settings

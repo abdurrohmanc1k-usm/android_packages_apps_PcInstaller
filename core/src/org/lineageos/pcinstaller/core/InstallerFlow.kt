@@ -12,6 +12,8 @@ enum class KeyStep { NONE, NEEDED, QUEUED }
 enum class Task { INSTALL, UPDATE, REMOVE, APPLY_UPDATE, APPLY_PATCH, REMOVE_PATCH, APPLY_ADDON, REMOVE_ADDON, DOWNLOAD,
     /** Formatting an empty disk (GPT, boot partition, system partition), and adding a boot partition. */
     FORMAT_DISK, CREATE_ESP,
+    /** A partition for LineageOS in the free space the person clicked (and a boot partition first when needed). */
+    CREATE_PARTITION,
 }
 
 data class FlowState(
@@ -68,6 +70,8 @@ data class FlowState(
     val espFor: Partition? = null,
     /** The person asked to create the boot partition for [espFor] and the confirmation is showing. */
     val isConfirmingEsp: Boolean = false,
+    /** Free space the person clicked: the confirmation to make a partition there is showing. */
+    val spaceToUse: SpaceOffer? = null,
 ) {
     fun keyStep(): KeyStep = when {
         source?.uefi != true -> KeyStep.NONE
@@ -162,11 +166,21 @@ sealed interface FlowEvent {
     data class EspCreated(val partitions: List<Partition>) : FlowEvent
     data class EspFailed(val error: InstallError) : FlowEvent
     data class KeepSettingsChosen(val keep: Boolean) : FlowEvent
+    data class SpaceAsked(val disk: DiskInfo, val gap: FreeGap) : FlowEvent
+    data object SpaceCancelled : FlowEvent
+    data object SpaceStarted : FlowEvent
+    /** Back on the partitions with the new partition listed (the view model then chooses it). */
+    data class SpaceCreated(val partitions: List<Partition>, val disks: List<DiskInfo>) : FlowEvent
+    data class SpaceFailed(val error: InstallError) : FlowEvent
 }
+
+/** Why clicked free space cannot take a partition for LineageOS. */
+enum class SpaceRefusal { GONE, TABLE_FULL, TOO_SMALL }
 
 /** The installer's screens as a pure state machine; the view model runs the daemon calls and feeds events. */
 object InstallerFlow {
     private val PREFERRED_DATA = listOf(DataForm.KEEP, DataForm.FOLDER, DataForm.IMAGE)
+    private val ESP_TABLES = setOf("gpt", "mbr")
     private val BACK = mapOf(
         Screen.PARTITIONS to Screen.WELCOME,
         Screen.FORMS to Screen.PARTITIONS,
@@ -248,13 +262,39 @@ object InstallerFlow {
         is FlowEvent.EspCreated -> onEspCreated(s, e.partitions)
         is FlowEvent.EspFailed -> s.copy(screen = findScreenAfterEsp(s), isConfirmingEsp = false, espFor = null, error = e.error)
         is FlowEvent.KeepSettingsChosen -> s.copy(keepSettings = e.keep)
+        is FlowEvent.SpaceAsked -> s.copy(spaceToUse = findSpaceOffer(s, e.disk, e.gap))
+        FlowEvent.SpaceCancelled -> s.copy(spaceToUse = null)
+        FlowEvent.SpaceStarted -> s.spaceToUse?.let { startTask(s, Task.CREATE_PARTITION) } ?: s
+        is FlowEvent.SpaceCreated -> s.copy(screen = Screen.PARTITIONS, partitions = e.partitions, disks = e.disks, spaceToUse = null, error = null)
+        is FlowEvent.SpaceFailed -> s.copy(screen = Screen.PARTITIONS, spaceToUse = null, error = e.error)
     }
 
-    /** NO_ESP on a GPT disk is not a dead end: a boot partition can be added there. */
+    /**
+     * Free space of a disk that is not the live drive, big enough for the system. On UEFI with no boot partition on any
+     * other disk, a boot partition goes first, so the space must hold both and the table must take two entries.
+     */
+    private fun findSpaceOffer(s: FlowState, disk: DiskInfo, gap: FreeGap): SpaceOffer? =
+        offerSpace(s, disk, gap).takeIf { findSpaceRefusal(s, it) == null }
+
+    fun offerSpace(s: FlowState, disk: DiskInfo, gap: FreeGap): SpaceOffer =
+        SpaceOffer(disk, gap, withEsp = s.source?.uefi == true && s.disks.none { it.hasEsp && !it.isSource })
+
+    /** Why the space cannot take the partition (the disk cards say it), or null. */
+    fun findSpaceRefusal(s: FlowState, offer: SpaceOffer): SpaceRefusal? {
+        val slots = if (offer.withEsp) 2 else 1
+        val refusals = listOf(
+            (offer.disk.isSource || offer.gap !in offer.disk.freeSpaces) to SpaceRefusal.GONE,
+            (offer.disk.freeSlots < slots) to SpaceRefusal.TABLE_FULL,
+            (DiskCatalog.alignedSize(offer.gap) < DiskCatalog.findSpaceNeed(s.source, offer.withEsp)) to SpaceRefusal.TOO_SMALL,
+        )
+        return refusals.firstOrNull { it.first }?.second
+    }
+
+    /** NO_ESP on a GPT or MBR disk is not a dead end: a boot partition can be added there (#361). */
     private fun findEspOffer(s: FlowState, error: InstallError): Partition? {
         val partition = s.selected?.takeIf { error == InstallError.NO_ESP } ?: return null
         val disk = s.disks.firstOrNull { it.name == partition.disk } ?: return null
-        return partition.takeIf { disk.table == "gpt" && !disk.hasEsp }
+        return partition.takeIf { disk.table in ESP_TABLES && !disk.hasEsp }
     }
 
     private fun findScreenAfterEsp(s: FlowState): Screen = if (s.selected != null) Screen.FORMS else Screen.PARTITIONS

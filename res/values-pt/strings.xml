@@ -356,5 +356,16 @@
     <string name="error_disk_not_empty">Este disco não está vazio. Escolha uma partição dele.</string>
     <string name="error_format_disk_failed">Não foi possível formatar o disco. Tente de novo.</string>
     <string name="error_esp_no_space">Não há espaço para uma partição de início neste disco. Libere espaço, ou reinicie pelo pendrive no modo Legacy (BIOS) e instale de novo.</string>
+    <string name="space_title">Espaço livre</string>
+    <string name="space_use">Criar aqui uma partição para o LineageOS.</string>
+    <string name="space_too_small">Pequeno demais para o LineageOS. Ele precisa de %1$s.</string>
+    <string name="space_table_full">Este disco não aceita mais partições. Escolha outro disco ou partição.</string>
+    <string name="space_gone">Este espaço livre mudou. Clique em Procurar de novo.</string>
+    <string name="space_confirm_title">Criar uma partição para o LineageOS?</string>
+    <string name="space_confirm_body">Uma partição de %1$s é adicionada em %2$s. Suas outras partições e arquivos ficam.</string>
+    <string name="space_confirm_body_esp">Uma partição de início e uma partição de %1$s são adicionadas em %2$s. Suas outras partições e arquivos ficam.</string>
+    <string name="space_confirm">Criar</string>
+    <string name="space_progress_title">Criando a partição</string>
+    <string name="error_partition_failed">Não foi possível criar a partição. Tente de novo.</string>
     <string name="error_mount_failed_generic">Não foi possível abrir a partição. Verifique o disco e tente de novo.</string>
 </resources>

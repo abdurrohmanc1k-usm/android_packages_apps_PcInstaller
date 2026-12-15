@@ -19,6 +19,7 @@ import org.lineageos.pcinstaller.core.DaemonResult
 import org.lineageos.pcinstaller.core.DataForm
 import org.lineageos.pcinstaller.core.DiskInfo
 import org.lineageos.pcinstaller.core.DiskPreparation
+import org.lineageos.pcinstaller.core.FreeGap
 import org.lineageos.pcinstaller.core.FlowEvent
 import org.lineageos.pcinstaller.core.FlowState
 import org.lineageos.pcinstaller.core.InstallError
@@ -30,6 +31,7 @@ import org.lineageos.pcinstaller.core.Partition
 import org.lineageos.pcinstaller.core.Addon
 import org.lineageos.pcinstaller.core.Patch
 import org.lineageos.pcinstaller.core.SourceInfo
+import org.lineageos.pcinstaller.core.SpaceOffer
 import org.lineageos.pcinstaller.core.SystemForm
 import org.lineageos.pcinstaller.core.Updates
 import org.lineageos.pcinstaller.core.fold
@@ -320,6 +322,34 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
         prep.findDisks(source).fold({ on(FlowEvent.DisksLoaded(it)) }, { })
         return installer.partitions().fold(FlowEvent::EspCreated, FlowEvent::EspFailed)
     }
+
+    /** The person clicked free space of a disk: the confirmation names the disk and the size. */
+    fun askUseSpace(disk: DiskInfo, gap: FreeGap) = on(FlowEvent.SpaceAsked(disk, gap))
+
+    fun cancelUseSpace() = on(FlowEvent.SpaceCancelled)
+
+    /** A partition for LineageOS in that space (a boot partition first when needed), then it is chosen. */
+    fun confirmUseSpace() {
+        val offer = state.value.spaceToUse ?: return
+        if (_busy.value) return
+        val source = state.value.source
+        on(FlowEvent.SpaceStarted)
+        runTask { createPartitionIn(offer, source) }
+    }
+
+    private fun createPartitionIn(offer: SpaceOffer, source: SourceInfo?): FlowEvent =
+        withPreparation { prep, installer ->
+            prep.createSystemPartition(offer, source) { onProgress(InstallStep.PREPARE, it) }
+                .fold({ name -> chooseCreated(prep, installer, source, name) }, FlowEvent::SpaceFailed)
+        } ?: FlowEvent.SpaceFailed(InstallError.DAEMON_UNREACHABLE)
+
+    /** Back on the list with the new partition, then straight to its options, as if the person had picked it. */
+    private fun chooseCreated(prep: DiskPreparation, installer: InstallerClient, source: SourceInfo?, name: String): FlowEvent =
+        installer.partitions().fold({ partitions ->
+            on(FlowEvent.SpaceCreated(partitions, prep.findDisks(source).fold({ it }, { state.value.disks })))
+            val partition = partitions.firstOrNull { it.name == name } ?: return@fold FlowEvent.InspectFailed(InstallError.UNKNOWN_PARTITION)
+            installer.inspect(partition.name, state.value.folder).fold({ FlowEvent.PartitionChosen(partition, it) }, FlowEvent::InspectFailed)
+        }, FlowEvent::SpaceFailed)
 
     /** On an installed system: look for a live USB drive with a newer system. */
     fun findUpdate() = runDaemon(FlowEvent::UpdateMissing) { client ->

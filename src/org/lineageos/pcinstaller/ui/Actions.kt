@@ -5,6 +5,7 @@ import org.lineageos.pcinstaller.core.BootEntry
 import org.lineageos.pcinstaller.core.CatalogEntry
 import org.lineageos.pcinstaller.core.DataForm
 import org.lineageos.pcinstaller.core.DiskInfo
+import org.lineageos.pcinstaller.core.FreeGap
 import org.lineageos.pcinstaller.core.Partition
 import org.lineageos.pcinstaller.core.Patch
 import org.lineageos.pcinstaller.core.SystemForm
@@ -20,6 +21,10 @@ class Actions(
     val askCreateEsp: (Partition) -> Unit,
     val cancelCreateEsp: () -> Unit,
     val confirmCreateEsp: () -> Unit,
+    /** Free space of a disk was clicked: ask to make a partition for LineageOS there. */
+    val askUseSpace: (DiskInfo, FreeGap) -> Unit,
+    val cancelUseSpace: () -> Unit,
+    val confirmUseSpace: () -> Unit,
     val setKeepSettings: (Boolean) -> Unit,
     val start: () -> Unit,
     val back: () -> Unit,

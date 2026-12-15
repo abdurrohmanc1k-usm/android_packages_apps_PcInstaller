@@ -18,7 +18,7 @@ import org.lineageos.pcinstaller.core.SourceInfo
 /** A disk and the partitions of it the daemon listed. */
 class DiskGroup(val disk: DiskInfo, val partitions: List<Partition>) {
     /** True when the person can choose at least one of the partitions. */
-    fun hasChoice(source: SourceInfo): Boolean = partitions.any { InstallRules.blockReason(it, source) == null }
+    fun hasChoice(source: SourceInfo): Boolean = partitions.any { InstallRules.blockReason(it, source) == null } || disk.freeSpaces.isNotEmpty()
 }
 
 /**

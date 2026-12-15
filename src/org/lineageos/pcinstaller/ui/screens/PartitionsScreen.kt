@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -42,12 +43,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.lineageos.pcinstaller.R
+import org.lineageos.pcinstaller.core.DiskCatalog
 import org.lineageos.pcinstaller.core.DiskInfo
 import org.lineageos.pcinstaller.core.FlowState
 import org.lineageos.pcinstaller.core.InstallError
 import org.lineageos.pcinstaller.core.InstallRules
+import org.lineageos.pcinstaller.core.InstallerFlow
 import org.lineageos.pcinstaller.core.Partition
 import org.lineageos.pcinstaller.core.SourceInfo
+import org.lineageos.pcinstaller.core.SpaceOffer
+import org.lineageos.pcinstaller.core.SpaceRefusal
 
 private val BLOCKED_ICONS = mapOf(
     InstallError.SOURCE_PARTITION to Icons.Rounded.Usb,
@@ -64,7 +69,7 @@ private fun sortKey(group: DiskGroup, source: SourceInfo): Int = listOf(
 fun PartitionsScreen(state: FlowState, busy: Boolean, actions: Actions) {
     val source = state.source!!
     val groups = remember(state.disks, state.partitions) { groupDisks(state.disks, state.partitions) }
-    val withPartitions = groups.filter { it.partitions.isNotEmpty() }.sortedBy { sortKey(it, source) }
+    val withPartitions = groups.filter { it.partitions.isNotEmpty() || it.disk.freeSpaces.isNotEmpty() }.sortedBy { sortKey(it, source) }
     val emptyDisks = groups.filter { it.disk.isEmpty }.map { it.disk }
     Page(
         icon = Icons.Rounded.Storage,
@@ -75,11 +80,12 @@ fun PartitionsScreen(state: FlowState, busy: Boolean, actions: Actions) {
     ) {
         ErrorNote(state.error)
         EspBanner(state, busy, actions)
-        withPartitions.forEach { DiskCard(it, source, busy, actions) }
+        withPartitions.forEach { DiskCard(it, state, busy, actions) }
         emptyDisks.forEach { EmptyDiskCard(it, busy, actions) }
         if (withPartitions.isEmpty() && emptyDisks.isEmpty()) NoDisksCard(busy, actions)
         if (withPartitions.isNotEmpty() || emptyDisks.isNotEmpty()) MissingDiskRow(busy, actions)
         state.diskToFormat?.let { FormatDiskDialog(it, actions) }
+        state.spaceToUse?.let { UseSpaceDialog(it, actions) }
     }
 }
 
@@ -92,8 +98,9 @@ private fun partitionColor(p: Partition, blocked: InstallError?): Color {
 }
 
 @Composable
-private fun DiskCard(group: DiskGroup, source: SourceInfo, busy: Boolean, actions: Actions) {
+private fun DiskCard(group: DiskGroup, state: FlowState, busy: Boolean, actions: Actions) {
     val context = LocalContext.current
+    val source = state.source!!
     val disk = group.disk
     val blocks = group.partitions.map { InstallRules.blockReason(it, source) }
     val colors = group.partitions.mapIndexed { index, p -> partitionColor(p, blocks[index]) }
@@ -112,7 +119,8 @@ private fun DiskCard(group: DiskGroup, source: SourceInfo, busy: Boolean, action
             group.partitions.forEachIndexed { index, p ->
                 PartitionTile(p, blocks[index], colors[index], enabled = !busy) { actions.choosePartition(p) }
             }
-            if (unallocated / total > MIN_UNALLOCATED) {
+            disk.freeSpaces.forEach { gap -> FreeSpaceTile(InstallerFlow.offerSpace(state, disk, gap), state, enabled = !busy, actions) }
+            if (disk.freeSpaces.isEmpty() && unallocated / total > MIN_UNALLOCATED) {
                 Hint(stringResource(R.string.disk_unallocated) + " · " + Texts.bytes(context, unallocated.toLong()))
             }
         }
@@ -159,6 +167,49 @@ private fun PartitionHint(p: Partition, blocked: InstallError?) {
             color = mapOf(true to MaterialTheme.colorScheme.error, false to MaterialTheme.colorScheme.tertiary).getValue(blocked != null),
         )
     }
+}
+
+/** Unpartitioned space (#361): a click asks to make a partition for LineageOS there; too small or a full table says why. */
+@Composable
+private fun FreeSpaceTile(offer: SpaceOffer, state: FlowState, enabled: Boolean, actions: Actions) {
+    val context = LocalContext.current
+    val refusal = InstallerFlow.findSpaceRefusal(state, offer)
+    val need = Texts.bytes(context, DiskCatalog.findSpaceNeed(state.source, offer.withEsp))
+    val hint = refusal?.let { stringResource(SPACE_REFUSALS.getValue(it), need) } ?: stringResource(R.string.space_use)
+    ActionTile(onClick = { actions.askUseSpace(offer.disk, offer.gap) }, enabled = enabled && refusal == null) {
+        Box(Modifier.size(14.dp).clip(CircleShape).border(2.dp, MaterialTheme.colorScheme.outline, CircleShape))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.space_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Hint(Texts.bytes(context, DiskCatalog.alignedSize(offer.gap)))
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodyMedium,
+                color = mapOf(true to MaterialTheme.colorScheme.tertiary, false to MaterialTheme.colorScheme.onSurfaceVariant).getValue(refusal == null),
+            )
+        }
+        if (refusal == null) Icon(Icons.Rounded.AddCircleOutline, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private val SPACE_REFUSALS = mapOf(
+    SpaceRefusal.GONE to R.string.space_gone,
+    SpaceRefusal.TABLE_FULL to R.string.space_table_full,
+    SpaceRefusal.TOO_SMALL to R.string.space_too_small,
+)
+
+@Composable
+private fun UseSpaceDialog(offer: SpaceOffer, actions: Actions) {
+    val context = LocalContext.current
+    val size = Texts.bytes(context, DiskCatalog.alignedSize(offer.gap) - mapOf(true to DiskCatalog.ESP_BYTES, false to 0L).getValue(offer.withEsp))
+    val body = mapOf(true to R.string.space_confirm_body_esp, false to R.string.space_confirm_body).getValue(offer.withEsp)
+    AskDialog(
+        icon = Icons.Rounded.AddCircleOutline,
+        title = stringResource(R.string.space_confirm_title),
+        body = stringResource(body, size, diskName(offer.disk)),
+        confirmText = stringResource(R.string.space_confirm),
+        onConfirm = actions.confirmUseSpace,
+        onCancel = actions.cancelUseSpace,
+    )
 }
 
 /** A disk with nothing on it: offered whole, after a confirmation that names it. */
