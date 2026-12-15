@@ -441,7 +441,7 @@ as usual.
 ```sh
 make -C installd test          # 138 C tests (fake sysfs/dev/efivars machine) + socket and cmdline tests (Python)
 core/run_tests.sh              # 44 JUnit tests of the app core, with external/kotlinc and JUnit from prebuilts
-python3 -m unittest discover -s tests   # UI strings: both languages, placeholders, no em dash
+python3 -m unittest discover -s tests   # UI strings: every language has the same keys, placeholders, no em dash
 tools/typecheck.sh             # compiles core + Compose UI against the prebuilts (needs a previous build's out/)
 tools/bios_boot_test.sh        # boots GRUB for BIOS written by biosboot.c in QEMU/SeaBIOS (three disk layouts)
 ```

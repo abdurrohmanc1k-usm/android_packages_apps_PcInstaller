@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 RES = Path(__file__).resolve().parents[1] / "res"
-LANGUAGES = ("values", "values-pt", "values-ru")
+LANGUAGES = ("values", "values-pt", "values-pl", "values-ru")
 
 
 def read_strings(folder):
@@ -32,10 +32,10 @@ class StringsTest(unittest.TestCase):
 
     def test_never_asks_to_turn_secure_boot_off(self):
         # shim and the enrolled key start LineageOS with Secure Boot on.
-        english, portuguese, russian = (read_strings(f) for f in LANGUAGES)
-        self.assertFalse([n for n, t in english.items() if "turn it off" in t.lower()])
-        self.assertFalse([n for n, t in portuguese.items() if "desative-a" in t.lower()])
-        self.assertFalse([n for n, t in russian.items() if "отключите secure boot" in t.lower()])
+        forbidden = {"values": "turn it off", "values-pt": "desative-a", "values-pl": "wyłącz secure boot",
+                     "values-ru": "отключите secure boot"}
+        for folder, phrase in forbidden.items():
+            self.assertFalse([n for n, t in read_strings(folder).items() if phrase in t.lower()], folder)
 
     def test_the_key_steps_name_mokmanager_options_as_shown_on_screen(self):
         # MokManager is English only; the steps quote its options as they appear.

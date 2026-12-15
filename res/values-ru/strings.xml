@@ -190,6 +190,9 @@
     <string name="error_file_unreadable">Не удалось открыть файл. Выберите его снова.</string>
     <string name="check_for_updates">Проверить обновления</string>
     <string name="up_to_date">Установлена актуальная версия системы.</string>
+    <string name="whats_new">Что нового</string>
+    <string name="whats_new_installed">Что нового в этой версии</string>
+    <string name="close">Закрыть</string>
     <string name="offer_update_title">Доступна новая версия</string>
     <string name="offer_details">Версия %1$s, %2$s</string>
     <string name="offer_download">Скачать</string>
@@ -355,5 +358,16 @@
     <string name="error_disk_not_empty">Этот диск не пустой. Выберите на нём раздел.</string>
     <string name="error_format_disk_failed">Не удалось отформатировать диск. Попробуйте снова.</string>
     <string name="error_esp_no_space">На этом диске не хватает места для загрузочного раздела. Освободите место или загрузитесь с USB-накопителя в режиме Legacy (BIOS) и повторите установку.</string>
+    <string name="space_title">Свободное место</string>
+    <string name="space_use">Создать здесь раздел для LineageOS.</string>
+    <string name="space_too_small">Слишком мало места для LineageOS. Нужно %1$s.</string>
+    <string name="space_table_full">На этом диске нельзя создать больше разделов. Выберите другой диск или раздел.</string>
+    <string name="space_gone">Это свободное место изменилось. Нажмите «Искать снова».</string>
+    <string name="space_confirm_title">Создать раздел для LineageOS?</string>
+    <string name="space_confirm_body">На диск %2$s будет добавлен раздел размером %1$s. Остальные разделы и файлы останутся на месте.</string>
+    <string name="space_confirm_body_esp">На диск %2$s будут добавлены загрузочный раздел и раздел размером %1$s. Остальные разделы и файлы останутся на месте.</string>
+    <string name="space_confirm">Создать</string>
+    <string name="space_progress_title">Создание раздела</string>
+    <string name="error_partition_failed">Не удалось создать раздел. Попробуйте снова.</string>
     <string name="error_mount_failed_generic">Не удалось открыть раздел. Проверьте диск и попробуйте снова.</string>
 </resources>
