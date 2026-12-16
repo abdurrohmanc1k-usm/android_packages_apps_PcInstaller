@@ -67,6 +67,8 @@ data class Offer(val update: CatalogEntry?, val patches: List<CatalogEntry>, val
 object Updates {
     /** The marks pc-installd reads for the edition (installd/src/source.c, FLAVOR_MARKS), relative to /system. */
     private val EDITION_MARKS = listOf(
+        // The google-apps add-on over microG: still the microG edition, so it keeps getting the microG update.
+        "product/etc/pc-addons/google-apps" to "microg",
         "product/priv-app/Phonesky" to "gapps",
         "system_ext/priv-app/Phonesky" to "gapps",
         "priv-app/Phonesky" to "gapps",

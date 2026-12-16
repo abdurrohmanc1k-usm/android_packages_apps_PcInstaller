@@ -207,11 +207,15 @@ static int read_build_file(const char *path, struct build_info *out)
 /* ---- the running system's flavor ------------------------------------------------------ */
 
 /* Relative to the system root (where build.prop is); product and system_ext live inside it. microG's
- * FakeStore also answers to com.android.vending, so the Play Store is told by its own folder. */
+ * FakeStore also answers to com.android.vending, so the Play Store is told by its own folder. The google-apps
+ * add-on puts Phonesky over a microG system, which is still the microG edition and gets the microG update (a full
+ * Google apps update would put its own copy of the Google apps under the add-on's older one): its folder comes
+ * first. */
 static const struct {
 	const char *dir;
 	const char *flavor;
 } FLAVOR_MARKS[] = {
+	{ "product/etc/pc-addons/google-apps", "microg" },
 	{ "product/priv-app/Phonesky", "gapps" },  { "system_ext/priv-app/Phonesky", "gapps" },
 	{ "priv-app/Phonesky", "gapps" },	   { "product/priv-app/GmsCore", "microg" },
 	{ "system_ext/priv-app/GmsCore", "microg" }, { "priv-app/GmsCore", "microg" },

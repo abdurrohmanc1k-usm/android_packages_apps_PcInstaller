@@ -13,6 +13,8 @@
 #define ADDON_NAME_MAX 48
 #define ADDON_TITLE_MAX 96
 #define ADDON_VERSION_MAX 32
+/* The Google services on top of the microG edition (addons/make_addon.py google-apps). */
+#define GOOGLE_APPS_ADDON "google-apps"
 
 /* The zip's addon.img and addon.json, found and checked; the fd stays the caller's. */
 struct addon_zip {

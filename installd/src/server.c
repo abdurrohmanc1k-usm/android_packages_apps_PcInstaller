@@ -582,12 +582,20 @@ static const char *handle_addon_info(const struct request *q)
 	return NULL;
 }
 
+/* The Google apps add-on is for the microG edition: over a system that already has Google's apps it would hide the
+ * newer ones of the system with its own. */
+static const char *check_addon_edition(const struct request *q, const struct addon_zip *zip)
+{
+	return !strcmp(zip->name, GOOGLE_APPS_ADDON) && !strcmp(find_running_flavor(q->s->env), "gapps") ? "wrong_flavor" : NULL;
+}
+
 static const char *handle_apply_addon(const struct request *q)
 {
 	struct apply_job job;
 	struct addon_zip zip;
 	const char *error = open_running(q, &job);
 	error = error ? error : open_addon_zip(&zip, q->fd);
+	error = error ? error : check_addon_edition(q, &zip);
 	if (!error)
 		run_add_addon(&job, &zip, on_progress, (void *)q, &error);
 	q->s->count = 0; /* free space changed */
