@@ -141,6 +141,8 @@ data class PackageInfo(
     val hasSystem: Boolean,
     val hasOverlay: Boolean,
     val size: Long,
+    /** Updates only: the add-on downloaded to go in with it (google-apps for the Google apps edition), or empty. */
+    val companion: String = "",
 ) {
     /** Why this file does not fit the running system, or null; pc-installd checks it again on APPLY_PACKAGE. */
     fun blockedBy(): InstallError? = MISMATCHES.getValue(type)(this)
@@ -149,8 +151,14 @@ data class PackageInfo(
 /** Unknown values (an empty field) never block: the daemon has the last word. */
 private fun isDifferent(a: String, b: String): Boolean = a.isNotEmpty() && b.isNotEmpty() && a != b
 
+/** The Google apps edition takes the microG update together with the google-apps add-on (Updates.findRoute). */
+private fun isMoveToAddon(p: PackageInfo): Boolean =
+    p.companion == GOOGLE_APPS_ADDON && p.flavor == "microg" && p.currentFlavor == "gapps"
+
+const val GOOGLE_APPS_ADDON = "google-apps"
+
 private val MISMATCHES: Map<PackageType, (PackageInfo) -> InstallError?> = mapOf(
-    PackageType.UPDATE to { p -> InstallError.WRONG_FLAVOR.takeIf { isDifferent(p.flavor, p.currentFlavor) } },
+    PackageType.UPDATE to { p -> InstallError.WRONG_FLAVOR.takeIf { isDifferent(p.flavor, p.currentFlavor) && !isMoveToAddon(p) } },
     PackageType.PATCH to { p -> InstallError.WRONG_BASE.takeIf { isDifferent(p.build, p.currentBuild) } },
     PackageType.ADDON to { null },
     PackageType.UNKNOWN to { InstallError.BAD_PACKAGE },
@@ -300,6 +308,10 @@ enum class InstallError(val code: String) {
     DOWNLOAD_DAMAGED("download_damaged"),
     /** The person cancelled a download; its partial file stays for a later resume. */
     DOWNLOAD_CANCELLED("download_cancelled"),
+    /** The update and the add-on that comes with it do not both fit in the app's download folder. */
+    DOWNLOAD_NO_ROOM("download_no_room"),
+    /** INSTALL_ADDON: the online list has no add-on of that name. */
+    ADDON_NOT_FOUND("addon_not_found"),
     UNKNOWN("unknown");
 
     companion object {

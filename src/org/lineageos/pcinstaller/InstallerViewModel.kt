@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileDescriptor
+import java.util.Locale
+import org.lineageos.pcinstaller.core.CatalogAddon
 import org.lineageos.pcinstaller.core.BootEntry
 import org.lineageos.pcinstaller.core.Carry
 import org.lineageos.pcinstaller.core.CatalogEntry
@@ -48,6 +50,9 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
 
     /** Holds the one file downloaded from the online list, until it is applied or another download starts. */
     private val downloadDir = File(application.filesDir, "downloads")
+    /** The add-on downloaded to go in with an update (the Google apps edition's google-apps), next to it. */
+    private val companionDir = File(application.filesDir, "downloads-addon")
+    private var companionFile: File? = null
     private var downloadCancel: DownloadCancel? = null
 
     private val _state = MutableStateFlow(FlowState())
@@ -124,12 +129,14 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
     /** The person picked an update, patch or add-on file: ask pc-installd what it is. */
     fun readPackage(open: PackageOpener) {
         openPackage = open
+        companionFile = null
         runDaemon(FlowEvent::PackageFailed) { client -> readPackageWith(client, open) }
     }
 
-    private fun readPackageWith(client: InstallerClient, open: PackageOpener): FlowEvent =
+    /** companion: the name of the add-on downloaded to go in with this update, or empty. */
+    private fun readPackageWith(client: InstallerClient, open: PackageOpener, companion: String = ""): FlowEvent =
         usePackage(open, FlowEvent::PackageFailed) { file ->
-            client.packageInfo(file).fold({ info -> loadChangelogFor(info); FlowEvent.PackageRead(info) }, FlowEvent::PackageFailed)
+            client.packageInfo(file).fold({ info -> loadChangelogFor(info); FlowEvent.PackageRead(info.copy(companion = companion)) }, FlowEvent::PackageFailed)
         }
 
     /** Fetches the online update list and keeps what it has for this system. */
@@ -151,15 +158,32 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun loadChangelogFor(info: PackageInfo) = info.takeIf { it.type == PackageType.UPDATE }?.let { loadChangelog() }
 
-    /** Downloads (or resumes) an update or patch from the online list, then reads it like a picked file. */
+    /**
+     * Downloads (or resumes) an update or patch from the online list, then reads it like a picked file. The offered
+     * update of the Google apps edition also brings its add-on (Offer.companion): both are downloaded before anything
+     * is applied, so a failed add-on download leaves the system as it is.
+     */
     fun download(entry: CatalogEntry) {
         if (_busy.value) return
+        val companion = state.value.offer?.takeIf { it.update == entry }?.companion
         val cancel = DownloadCancel().also { downloadCancel = it }
         on(FlowEvent.DownloadStarted)
-        runTask {
-            PackageDownload(entry, downloadDir, cancel) { on(FlowEvent.DownloadProgressed(it)) }.run()
-                .fold(::readDownloaded, FlowEvent::DownloadFailed)
-        }
+        runTask { downloadWith(entry, companion, cancel) }
+    }
+
+    private fun downloadWith(entry: CatalogEntry, companion: CatalogAddon?, cancel: DownloadCancel): FlowEvent {
+        companionFile = null
+        val addon = companion?.toEntry(Locale.getDefault().language)
+        val missing = PackageDownload.findMissingBytes(entry, downloadDir) + (addon?.let { PackageDownload.findMissingBytes(it, companionDir) } ?: 0)
+        if (addon != null && missing > downloadDir.parentFile!!.usableSpace) return FlowEvent.DownloadFailed(InstallError.DOWNLOAD_NO_ROOM)
+        return PackageDownload(entry, downloadDir, cancel) { on(FlowEvent.DownloadProgressed(it)) }.run()
+            .fold({ file -> downloadCompanion(file, addon, companion?.name.orEmpty(), cancel) }, FlowEvent::DownloadFailed)
+    }
+
+    private fun downloadCompanion(update: File, addon: CatalogEntry?, name: String, cancel: DownloadCancel): FlowEvent {
+        if (addon == null) return readDownloaded(update)
+        return PackageDownload(addon, companionDir, cancel) { on(FlowEvent.DownloadProgressed(it)) }.run()
+            .fold({ file -> companionFile = file; readDownloaded(update, name) }, FlowEvent::DownloadFailed)
     }
 
     /** Stops the download and keeps its partial file; the task then ends with DOWNLOAD_CANCELLED. */
@@ -173,10 +197,10 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
         cancelDownload()
     }
 
-    private fun readDownloaded(file: File): FlowEvent {
+    private fun readDownloaded(file: File, companion: String = ""): FlowEvent {
         val open: PackageOpener = { ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY) }
         openPackage = open
-        return DaemonConnection.withClient { client -> readPackageWith(client, open) }
+        return DaemonConnection.withClient { client -> readPackageWith(client, open, companion) }
             ?: FlowEvent.PackageFailed(InstallError.DAEMON_UNREACHABLE)
     }
 
@@ -190,8 +214,20 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun applyWith(client: InstallerClient, open: PackageOpener, locale: String): FlowEvent =
         usePackage(open, FlowEvent::InstallFailed) { file ->
-            client.applyPackage(file, locale, ::onProgress).foldWithRoom({ onApplied() }, { error, room -> FlowEvent.InstallFailed(error, room) })
+            useCompanion { addon ->
+                client.applyPackage(file, locale, ::onProgress, addon)
+                    .foldWithRoom({ onApplied() }, { error, room -> FlowEvent.InstallFailed(error, room) })
+            }
         }
+
+    /** The add-on that goes in with the update read last, open for the same APPLY_PACKAGE; null when there is none. */
+    private fun useCompanion(block: (FileDescriptor?) -> FlowEvent): FlowEvent {
+        val wanted = state.value.packageInfo?.companion.orEmpty()
+        if (wanted.isEmpty()) return block(null)
+        val file = companionFile?.let { runCatching { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }.getOrNull() }
+            ?: return FlowEvent.InstallFailed(InstallError.FILE_UNREADABLE)
+        return file.use { block(it.fileDescriptor) }
+    }
 
     fun askDropPrevious() = on(FlowEvent.DropPreviousAsked)
 
@@ -210,6 +246,8 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
     /** pc-installd has copied what it needs: the downloaded file is no longer needed. */
     private fun onApplied(): FlowEvent {
         downloadDir.deleteRecursively()
+        companionDir.deleteRecursively()
+        companionFile = null
         return FlowEvent.Installed
     }
 

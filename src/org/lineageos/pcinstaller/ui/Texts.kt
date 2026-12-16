@@ -67,6 +67,8 @@ object Texts {
         InstallError.CATALOG_UNREADABLE to R.string.error_catalog_unreadable,
         InstallError.DOWNLOAD_FAILED to R.string.error_download_failed,
         InstallError.DOWNLOAD_DAMAGED to R.string.error_download_damaged,
+        InstallError.DOWNLOAD_NO_ROOM to R.string.error_download_no_room,
+        InstallError.ADDON_NOT_FOUND to R.string.error_addon_not_found,
     )
 
     /** An update's flavor, as the edition the person downloaded. */

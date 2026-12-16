@@ -40,6 +40,8 @@ data class CatalogAddon(
     val sha256: String,
     /** gapps and microg: the editions it is shown on; empty means every edition. */
     val flavors: List<String>,
+    /** The ro.system.build.date.utc it was made and checked for; empty for add-ons that follow no build. */
+    val build: String = "",
 ) {
     /** What PackageDownload fetches; the add-on has no build, it is told by its version. */
     fun toEntry(language: String) = CatalogEntry(name, version, "", pickLanguage(title, language), url, size, sha256)
@@ -54,20 +56,41 @@ data class AddonOffer(val addon: CatalogAddon, val installedVersion: String?) {
     val isUpdate: Boolean get() = installedVersion != null
 }
 
-/** updates.json: the latest update of each edition, the patches published for each build, and the add-ons. */
+/**
+ * updates.json "system": the one update for every edition (the microG edition, from 20261216-1540 on). requires names,
+ * per running edition, the add-on that goes in with it in the same apply: the Google apps edition takes the microG
+ * update with the google-apps add-on made for the same build.
+ */
+data class SystemFeed(val entry: CatalogEntry, val flavor: String, val requires: Map<String, String> = emptyMap())
+
+/** The add-on an update must bring for the running edition, or null when it goes alone. */
+data class UpdateRoute(val addon: CatalogAddon?)
+
+/**
+ * updates.json. system is what this updater reads for the system; updates (one entry per edition) is what updaters
+ * up to 20261216-1540 read, frozen at that release. Patches are published for each build; add-ons apart.
+ */
 data class Catalog(
     val updates: Map<String, CatalogEntry>,
     val patches: List<CatalogEntry>,
     val addons: List<CatalogAddon> = emptyList(),
+    val system: SystemFeed? = null,
 )
 
-/** What the online list has for this system. isEmpty is about the system itself: add-ons are listed apart. */
-data class Offer(val update: CatalogEntry?, val patches: List<CatalogEntry>, val addons: List<AddonOffer> = emptyList()) {
+/**
+ * What the online list has for this system. isEmpty is about the system itself: add-ons are listed apart. companion
+ * is the add-on downloaded and applied together with the update (the Google apps edition: google-apps).
+ */
+data class Offer(
+    val update: CatalogEntry?,
+    val patches: List<CatalogEntry>,
+    val addons: List<AddonOffer> = emptyList(),
+    val companion: CatalogAddon? = null,
+) {
     val isEmpty: Boolean get() = update == null && patches.isEmpty()
 }
 
 object Updates {
-    private const val GOOGLE_APPS_ADDON = "google-apps"
     private const val CHROME_ADDON = "chrome"
     private const val GOOGLE_APPS_MARK = "product/etc/pc-addons/google-apps"
 
@@ -89,12 +112,29 @@ object Updates {
     /** The google-apps add-on leaves its folder in the system it lays over. */
     fun hasGoogleAppsAddon(isDir: (String) -> Boolean): Boolean = isDir(GOOGLE_APPS_MARK)
 
-    /** An update of the running edition with a newer build and a file to download; patches for this build not applied yet. */
-    fun findOffer(catalog: Catalog, running: RunningBuild, applied: List<Patch>, installed: List<Addon> = emptyList()): Offer = Offer(
-        update = catalog.updates[running.flavor]?.takeIf { it.url.isNotEmpty() && isNewer(it.build, running.build) },
-        patches = catalog.patches.filter { it.url.isNotEmpty() && it.build == running.build && !isApplied(it, applied) },
-        addons = findAddonOffers(catalog.addons, running.flavor, installed),
-    )
+    /**
+     * The single update (updates.json "system") when its build is newer and this edition can take it, with the add-on
+     * it needs; patches for this build not applied yet. The per-edition "updates" are for older updaters only.
+     */
+    fun findOffer(catalog: Catalog, running: RunningBuild, applied: List<Patch>, installed: List<Addon> = emptyList()): Offer {
+        val feed = catalog.system?.takeIf { it.entry.url.isNotEmpty() && isNewer(it.entry.build, running.build) }
+        val route = feed?.let { findRoute(it, catalog.addons, running.flavor) }
+        return Offer(
+            update = feed?.entry?.takeIf { route != null },
+            patches = catalog.patches.filter { it.url.isNotEmpty() && it.build == running.build && !isApplied(it, applied) },
+            addons = findAddonOffers(catalog.addons, running.flavor, installed),
+            companion = route?.addon,
+        )
+    }
+
+    /**
+     * How this edition takes the update: alone for the update's own edition, with the add-on requires names for
+     * another one (made for the update's build, so the first start already has it); null when it cannot take it.
+     */
+    fun findRoute(feed: SystemFeed, addons: List<CatalogAddon>, flavor: String): UpdateRoute? {
+        val name = feed.requires[flavor] ?: return UpdateRoute(null).takeIf { flavor == feed.flavor }
+        return addons.firstOrNull { it.name == name && it.url.isNotEmpty() && it.build == feed.entry.build }?.let(::UpdateRoute)
+    }
 
     /** Add-ons for this edition that are missing, or installed with an older version (an installed one without a version is left alone). */
     fun findAddonOffers(addons: List<CatalogAddon>, flavor: String, installed: List<Addon>): List<AddonOffer> {

@@ -48,17 +48,38 @@ static int is_trusted_peer(int fd)
 }
 
 #define MAX_PASSED_FDS 4
+/* A package, and the add-on that comes with an update. */
+#define MAX_KEPT_FDS 2
 
-static void replace_fd(int *pending, int fd)
+/* The descriptors of the next line, in the order they came. */
+struct pending_fds {
+	int fds[MAX_KEPT_FDS];
+	int count;
+};
+
+static void clear_fds(struct pending_fds *p)
 {
-	if (*pending >= 0)
-		close(*pending);
-	*pending = fd;
+	for (int i = 0; i < p->count; i++)
+		close(p->fds[i]);
+	p->count = 0;
 }
 
-/* A package's descriptor comes with its command line (SCM_RIGHTS on the same sendmsg). */
-static void take_fds(struct msghdr *mh, int *pending)
+/* A write that brings descriptors replaces those of an earlier write; extra ones are closed. */
+static void keep_fd(struct pending_fds *p, int fd, int is_first)
 {
+	if (is_first)
+		clear_fds(p);
+	if (p->count < MAX_KEPT_FDS) {
+		p->fds[p->count++] = fd;
+		return;
+	}
+	close(fd);
+}
+
+/* A package's descriptors come with its command line (SCM_RIGHTS on the same sendmsg). */
+static void take_fds(struct msghdr *mh, struct pending_fds *pending)
+{
+	int is_first = 1;
 	for (struct cmsghdr *c = CMSG_FIRSTHDR(mh); c; c = CMSG_NXTHDR(mh, c)) {
 		if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS)
 			continue;
@@ -66,12 +87,13 @@ static void take_fds(struct msghdr *mh, int *pending)
 		for (size_t i = 0; i < count; i++) {
 			int fd;
 			memcpy(&fd, CMSG_DATA(c) + i * sizeof fd, sizeof fd);
-			replace_fd(pending, fd);
+			keep_fd(pending, fd, is_first);
+			is_first = 0;
 		}
 	}
 }
 
-static ssize_t receive(int fd, char *buf, size_t len, int *pending)
+static ssize_t receive(int fd, char *buf, size_t len, struct pending_fds *pending)
 {
 	char control[CMSG_SPACE(sizeof(int) * MAX_PASSED_FDS)];
 	struct iovec iov = { buf, len };
@@ -88,21 +110,21 @@ static void serve_client(struct server *s, int fd)
 	char buf[LINE_MAX_LEN];
 	size_t len = 0;
 	ssize_t n;
-	int pending = -1;
+	struct pending_fds pending = { .count = 0 };
 	while ((n = receive(fd, buf + len, sizeof buf - 1 - len, &pending)) > 0) {
 		len += (size_t)n;
 		buf[len] = 0;
 		char *nl;
 		while ((nl = strchr(buf, '\n'))) {
 			*nl = 0;
-			handle_line_with_fd(s, buf, pending, send_reply, &fd);
-			replace_fd(&pending, -1);
+			handle_line_with_fds(s, buf, pending.fds, pending.count, send_reply, &fd);
+			clear_fds(&pending);
 			len -= (size_t)(nl + 1 - buf);
 			memmove(buf, nl + 1, len + 1);
 		}
 		len = len == sizeof buf - 1 ? 0 : len; /* drop an overlong line */
 	}
-	replace_fd(&pending, -1);
+	clear_fds(&pending);
 }
 
 static int serve(int listener, struct server *s)
