@@ -399,6 +399,17 @@ static const char *write_addon(const struct addon_run *r, const char *stem, cons
 	return error;
 }
 
+/* Deletes an add-on's image and the json next to it. */
+static int remove_addon_files(const struct addon_run *r, const struct addon_file *found)
+{
+	char file[NAME_MAX + 1], path[PATH_MAX];
+	build_path(r, found->file, path, sizeof path);
+	snprintf(file, sizeof file, "%.*s.json", (int)strlen(found->file) - 4, found->file);
+	int failed = remove_tree(path);
+	build_path(r, file, path, sizeof path);
+	return remove_tree(path) || failed;
+}
+
 static const char *add_to_folder(const struct addon_run *r, const struct addon_zip *z, install_progress progress,
 				 void *ctx)
 {
@@ -410,6 +421,9 @@ static const char *add_to_folder(const struct addon_run *r, const struct addon_z
 	int prefix = find_next_prefix(files, count);
 	if (!error && same && same->info.is_bundled)
 		error = "bad_request";
+	/* Chrome is part of google-apps: refuse it while that one is in, so the same files never come from two add-ons. */
+	if (!error && !strcmp(z->name, CHROME_ADDON) && find_file(files, count, GOOGLE_APPS_ADDON))
+		error = "addon_included";
 	if (!error && !same && (prefix > LAST_PREFIX || count >= MAX_ADDONS))
 		error = "io";
 	if (error)
@@ -418,7 +432,12 @@ static const char *add_to_folder(const struct addon_run *r, const struct addon_z
 		snprintf(stem, sizeof stem, "%.*s", (int)strlen(same->file) - 4, same->file);
 	if (!same)
 		snprintf(stem, sizeof stem, "%02d-%s", prefix, z->name);
-	return write_addon(r, stem, z, progress, ctx);
+	error = write_addon(r, stem, z, progress, ctx);
+	/* The same apply takes the chrome add-on out: google-apps has its files. */
+	const struct addon_file *chrome = !error && !strcmp(z->name, GOOGLE_APPS_ADDON) ? find_file(files, count, CHROME_ADDON) : NULL;
+	if (chrome && !chrome->info.is_bundled && remove_addon_files(r, chrome))
+		error = "io";
+	return error;
 }
 
 int run_add_addon(const struct apply_job *job, const struct addon_zip *z, install_progress progress, void *ctx,
@@ -447,19 +466,13 @@ int run_remove_addon(const struct apply_job *job, const char *name, const char *
 {
 	static struct addon_file files[MAX_ADDONS];
 	struct addon_run r;
-	char file[NAME_MAX + 1], path[PATH_MAX];
 	*error = open_run(&r, job);
 	int count = *error ? 0 : read_files(&r, files);
 	const struct addon_file *found = *error ? NULL : find_file(files, count, name);
 	if (!*error && (!found || found->info.is_bundled))
 		*error = "bad_request";
 	if (!*error) {
-		build_path(&r, found->file, path, sizeof path);
-		snprintf(file, sizeof file, "%.*s.json", (int)strlen(found->file) - 4, found->file);
-		if (remove_tree(path))
-			*error = "io";
-		build_path(&r, file, path, sizeof path);
-		if (!*error && remove_tree(path))
+		if (remove_addon_files(&r, found))
 			*error = "io";
 		rmdir(r.dir); /* only when empty */
 		sync();

@@ -65,6 +65,9 @@ data class Offer(val update: CatalogEntry?, val patches: List<CatalogEntry>, val
 }
 
 object Updates {
+    private const val GOOGLE_APPS_ADDON = "google-apps"
+    private const val CHROME_ADDON = "chrome"
+
     /** The marks pc-installd reads for the edition (installd/src/source.c, FLAVOR_MARKS), relative to /system. */
     private val EDITION_MARKS = listOf(
         // The google-apps add-on over microG: still the microG edition, so it keeps getting the microG update.
@@ -91,6 +94,8 @@ object Updates {
     fun findAddonOffers(addons: List<CatalogAddon>, flavor: String, installed: List<Addon>): List<AddonOffer> {
         val byName = installed.associateBy { it.name }
         return addons
+            // The google-apps add-on carries Chrome: with it installed the chrome add-on is not offered.
+            .filter { !(it.name == CHROME_ADDON && GOOGLE_APPS_ADDON in byName) }
             .filter { it.name.isNotEmpty() && it.url.isNotEmpty() && (it.flavors.isEmpty() || flavor in it.flavors) }
             .mapNotNull { offerFor(it, byName[it.name]) }
     }

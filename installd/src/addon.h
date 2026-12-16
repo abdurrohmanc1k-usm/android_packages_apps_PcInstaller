@@ -15,6 +15,8 @@
 #define ADDON_VERSION_MAX 32
 /* The Google services on top of the microG edition (addons/make_addon.py google-apps). */
 #define GOOGLE_APPS_ADDON "google-apps"
+/* Chrome for desktop has its own add-on and the google-apps add-on carries the same files: the two never stack. */
+#define CHROME_ADDON "chrome"
 
 /* The zip's addon.img and addon.json, found and checked; the fd stays the caller's. */
 struct addon_zip {
@@ -37,7 +39,9 @@ struct addon_info {
 int is_addon_zip(int fd);
 /* Errors: bad_package (not a stored zip, wrong format, Android or architecture, not an ext4 image). */
 const char *open_addon_zip(struct addon_zip *z, int fd);
-/* Errors: not_installed, mount_failed, bad_request (a name the installer keeps), no_room, io.
+/* Installing google-apps removes the chrome add-on in the same call (its files are in google-apps).
+ * Errors: not_installed, mount_failed, bad_request (a name the installer keeps), addon_included (chrome while
+ * google-apps is installed), no_room, io.
  * Progress steps: prepare, system, finish. */
 int run_add_addon(const struct apply_job *job, const struct addon_zip *z, install_progress progress, void *ctx,
 		  const char **error);

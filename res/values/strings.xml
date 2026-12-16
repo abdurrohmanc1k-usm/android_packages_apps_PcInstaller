@@ -180,6 +180,7 @@
     <string name="error_bad_signature">This file was not made by this project or was changed. Download it again from the project page.</string>
     <string name="error_no_certificate">This computer is missing a file needed to check updates. Update once from a USB drive, then try again.</string>
     <string name="error_wrong_flavor">This update is for another edition (with or without Google services). Download the one for your edition.</string>
+    <string name="error_addon_included">This add-on is already part of the Google apps add-on. Remove that one first if you want only Chrome.</string>
     <string name="error_wrong_base">This patch is for another version of the system.</string>
     <string name="error_no_room">There is not enough free space. Free some space on the computer and try again.</string>
     <string name="error_no_room_disk">The disk %1$s is full. The update needs %2$s more free space on it.</string>

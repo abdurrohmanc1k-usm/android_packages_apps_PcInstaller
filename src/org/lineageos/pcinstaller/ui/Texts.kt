@@ -56,6 +56,7 @@ object Texts {
         InstallError.BAD_SIGNATURE to R.string.error_bad_signature,
         InstallError.NO_CERTIFICATE to R.string.error_no_certificate,
         InstallError.WRONG_FLAVOR to R.string.error_wrong_flavor,
+        InstallError.ADDON_INCLUDED to R.string.error_addon_included,
         InstallError.WRONG_BASE to R.string.error_wrong_base,
         InstallError.NO_ROOM to R.string.error_no_room,
         InstallError.IO to R.string.error_io_error,

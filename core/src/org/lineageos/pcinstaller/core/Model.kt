@@ -284,6 +284,8 @@ enum class InstallError(val code: String) {
     BAD_SIGNATURE("bad_signature"),
     NO_CERTIFICATE("no_certificate"),
     WRONG_FLAVOR("wrong_flavor"),
+    /** The chrome add-on while google-apps (which carries Chrome) is installed. */
+    ADDON_INCLUDED("addon_included"),
     WRONG_BASE("wrong_base"),
     NO_ROOM("no_room"),
     IO("io"),

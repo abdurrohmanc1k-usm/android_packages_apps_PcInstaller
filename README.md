@@ -378,7 +378,7 @@ compression, as `device/pc/pc_x86_64/addons/make_addon.py` writes it), told by i
 existing one, or the same file when the name is already there) with a `.json` next to it (name, title and the optional `version` of `addon.json`; `ADDONS` reports it, empty when there is none), then `OK reboot=1`. An add-on
 is not signed: `bad_package` unless `addon.json` says format 1, Android 17, arch x86_64 and a name of `a-z0-9-`, and the
 image is ext4; `bad_request` for the names `google` and `none`. Updates keep `addons/`.
-The add-on `google-apps` (everything of the Google apps edition but Chrome, over the microG edition: Google Play services, Play Store, the Googlebook apps; see the
+The add-on `google-apps` (everything of the Google apps edition, Chrome included, over the microG edition: Google Play services, Play Store, the Googlebook apps; it replaces the `chrome` add-on: installing it removes that one, and `chrome` is refused with `addon_included` while it is in; see the
 device README) is the one case where the edition is not told by Phonesky: its image carries the folder
 `product/etc/pc-addons/google-apps`, which `find_running_flavor` (and `Updates.findEdition`) read first as `microg`, so
 the install keeps getting the microG update with the add-on on top. `APPLY_PACKAGE` refuses that add-on on a system that
@@ -406,7 +406,7 @@ and answers `OK loaders=updated|same|not_ours|other_key|bad|failed`, or `ERR cod
 hint), `mount_failed_generic` (any other file system), `copy_failed`, `data_failed`,
 `esp_failed`, `efi_failed`, `boot_failed`, `menu_failed`, `no_loaders`, `io_error`, `not_installed`, `running_system`,
 `no_update_source`, `no_menu`, and for the package commands `bad_package`, `bad_signature`, `no_certificate`,
-`wrong_flavor`, `wrong_base`, `no_room`, `io`. The app adds `daemon_unreachable`, `file_unreadable` (the
+`wrong_flavor`, `wrong_base`, `no_room`, `io`, and for add-ons `addon_included`. The app adds `daemon_unreachable`, `file_unreadable` (the
 picked file cannot be opened), `network` and `catalog_unreadable` (the online list), `download_failed` and
 `download_damaged` (size or sha256 not the list's), and for the disk work through pc-disksd `disk_busy` (the disk is
 the live drive, in use, or protected), `disk_not_empty`, `format_disk_failed`, `esp_no_space` and `partition_failed`
