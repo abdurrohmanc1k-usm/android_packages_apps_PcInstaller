@@ -7,12 +7,16 @@
  * listed, never removed here.
  */
 #pragma once
+#include <limits.h>
+
 #include "apply.h"
+#include "treecopy.h"
 
 #define ADDONS_DIR "addons"
 #define ADDON_NAME_MAX 48
 #define ADDON_TITLE_MAX 96
 #define ADDON_VERSION_MAX 32
+#define ADDON_BUILD_MAX 23
 /* The Google services on top of the microG edition (addons/make_addon.py google-apps). */
 #define GOOGLE_APPS_ADDON "google-apps"
 /* Chrome for desktop has its own add-on and the google-apps add-on carries the same files: the two never stack. */
@@ -25,6 +29,16 @@ struct addon_zip {
 	char name[ADDON_NAME_MAX + 1];
 	char title[ADDON_TITLE_MAX + 1];
 	char version[ADDON_VERSION_MAX + 1]; /* addon.json "version", optional: empty when it has none */
+	char build[ADDON_BUILD_MAX + 1];     /* addon.json "build": the ro.system.build.date.utc it was made for, or empty */
+};
+
+/* An add-on copied into addons/<stem>.img.tmp, waiting for the commit of the update it came with. */
+struct addon_stage {
+	const struct addon_zip *z;
+	char dir[PATH_MAX / 2 + 16];   /* <install folder>/addons */
+	char stem[NAME_MAX + 1];       /* NN-name */
+	char chrome[NAME_MAX + 1];     /* the chrome add-on's image, taken out on commit; empty when none */
+	int is_staged;
 };
 
 struct addon_info {
@@ -45,6 +59,14 @@ const char *open_addon_zip(struct addon_zip *z, int fd);
  * Progress steps: prepare, system, finish. */
 int run_add_addon(const struct apply_job *job, const struct addon_zip *z, install_progress progress, void *ctx,
 		  const char **error);
+/* For an update that brings an add-on (run_apply): copies z into folder/addons/<stem>.img.tmp, which pc-init does
+ * not read. The caller checked the room. Errors: bad_request, addon_included, bad_package, no_room, io. */
+const char *stage_addon(const char *folder, const struct addon_zip *z, copy_progress on_bytes, void *ctx,
+			struct addon_stage *out);
+/* Renames the staged image into place, writes its json and takes the chrome add-on out (google-apps). Errors: io. */
+const char *commit_addon(struct addon_stage *st);
+/* Deletes a staged image that was not committed. */
+void drop_addon(struct addon_stage *st);
 /* Errors: bad_request (no such add-on, or a bundled one), io, mount_failed. */
 int run_remove_addon(const struct apply_job *job, const char *name, const char **error);
 

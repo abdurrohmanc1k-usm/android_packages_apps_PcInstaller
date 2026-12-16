@@ -4,6 +4,12 @@
     package="org.lineageos.pcinstaller"
     android:sharedUserId="android.uid.system">
 
+    <!-- Other apps install an add-on through this app (AddonInstallActivity, AddonStatusProvider): the first start
+         setup's Google apps page. Platform-signed callers only. -->
+    <permission
+        android:name="org.lineageos.pcinstaller.permission.MANAGE_ADDONS"
+        android:protectionLevel="signature|privileged" />
+
     <uses-permission android:name="android.permission.REBOOT" />
     <!-- "Check for updates": the online update list and the files it points to. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -57,6 +63,25 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity-alias>
+
+        <!-- INSTALL_ADDON with the extra name=google-apps: download, install, restart (README, "Add-ons from other apps"). -->
+        <activity
+            android:name=".AddonInstallActivity"
+            android:exported="true"
+            android:permission="org.lineageos.pcinstaller.permission.MANAGE_ADDONS"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode">
+            <intent-filter>
+                <action android:name="org.lineageos.pcinstaller.action.INSTALL_ADDON" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- call(content://org.lineageos.pcinstaller.addons, "status", name): edition and add-on state. -->
+        <provider
+            android:name=".AddonStatusProvider"
+            android:authorities="org.lineageos.pcinstaller.addons"
+            android:exported="true"
+            android:permission="org.lineageos.pcinstaller.permission.MANAGE_ADDONS" />
 
         <receiver
             android:name=".LauncherEntry$OnBoot"

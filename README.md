@@ -47,9 +47,19 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
   `device/pc/pc_x86_64/docs/UPDATES.md`.
   - **Check for updates:** fetches the online list,
     `https://raw.githubusercontent.com/mateusseiboth/lineage-pc-updates/main/updates.json` (format in that
-    repository's README). It offers the update of the installed edition when its `build` is newer than the
-    running `ro.system.build.date.utc` and it has a `url`, and the patches whose `build` is the running one and
-    that are not applied yet (same name and version). "Download" saves the file in the app's files
+    repository's README). It offers the one update of the list, `system` (the microG edition, for every
+    install), when its `build` is newer than the running `ro.system.build.date.utc`, it has a `url` and the
+    running edition can take it (`Updates.findRoute`): the microG edition alone, the Google apps edition (`gapps`)
+    only together with the add-on `system.requires.gapps` names (`google-apps`) and only when the list has that
+    add-on with the same `build`; otherwise no update is offered. It also offers the patches whose `build` is the
+    running one and that are not applied yet (same name and version). The per-edition `updates` object is what
+    updaters up to 20261216-1540 read; it stays frozen at that release, and this updater ignores it.
+    **The Google apps edition moves to the microG edition with Google's apps kept:** "Download" fetches the
+    update and then the add-on (`files/downloads-addon/`), after checking that both fit in the app's folder
+    (`download_no_room`); a failed or cancelled download applies nothing. Then one `APPLY_PACKAGE` carries both
+    (below), so the first start of the new system already has Google Play services, the Play Store and the
+    Google apps with their data (same GSF ID). From then on the install reads as `microg` (the add-on's folder)
+    and gets the update alone, and add-on updates in Add-ons. "Download" saves the file in the app's files
     (`files/downloads/package.tar`, one file at most, with `package.source` holding its url and sha256), shows
     received and total size, speed over the last seconds and time left, checks size and sha256 over the whole
     file, and goes on as a picked file. Otherwise: "Your system is up to date.", or a plain message when the
@@ -355,7 +365,7 @@ data lines, then `OK` or `ERR code=<error>`.
 | `FIND_UPDATE` | `UPDATE source= version= build_utc= current_version= current_utc= newer=0/1 mok_enrolled= mok_queued=` | installed system: finds a live USB drive and makes it the source of the next `INSTALL` |
 | `ENROLL_KEY` | `MOK password=<8 digits>` | queues the source's key for MokManager (`source_missing` without it, `efi_failed` when the variables cannot be written) |
 | `PACKAGE_INFO` (+fd) | none: `OK type= version= name= description= flavor= build= current_build= current_flavor= kernel= initrd= system= overlay= size=` | installed system: reads an update or patch file; the app also refuses an update of another flavor and a patch whose `build` is not `current_build` |
-| `APPLY_PACKAGE locale=` (+fd) | `PROGRESS step= percent=`, then `OK reboot=1 [loaders=]` | stages the update (next boot) or applies the patch; `loaders` only when the package carried the `bootloader` member |
+| `APPLY_PACKAGE locale=` (+fd [+fd]) | `PROGRESS step= percent=`, then `OK reboot=1 [loaders=]` | stages the update (next boot) or applies the patch; `loaders` only when the package carried the `bootloader` member; a second descriptor with an update is the add-on that goes in with it (below) |
 | `PATCHES` | `PATCH name= version= description= kernel= initrd=` | the applied patches, in name order |
 | `REMOVE_PATCH name=` | none: `OK reboot=1` | deletes the patch (it stops at the next boot) and puts back `kernel.old`/`initrd.old.img` when it replaced them and no other patch did; `bad_request` for an unknown name |
 | `ADDONS` | `ADDON name= title= version= size= bundled=` | the add-ons laid over the system at boot (`addons/*.img`), in name order; `bundled=1`: the installer wrote it (no json next to it, or `google`/`none`), so it cannot be removed here |
@@ -381,8 +391,20 @@ image is ext4; `bad_request` for the names `google` and `none`. Updates keep `ad
 The add-on `google-apps` (everything of the Google apps edition, Chrome included, over the microG edition: Google Play services, Play Store, the Googlebook apps; it replaces the `chrome` add-on: installing it removes that one, and `chrome` is refused with `addon_included` while it is in; see the
 device README) is the one case where the edition is not told by Phonesky: its image carries the folder
 `product/etc/pc-addons/google-apps`, which `find_running_flavor` (and `Updates.findEdition`) read first as `microg`, so
-the install keeps getting the microG update with the add-on on top. `APPLY_PACKAGE` refuses that add-on on a system that
-already is the `gapps` edition (`wrong_flavor`).
+the install keeps getting the microG update with the add-on on top. `APPLY_PACKAGE` refuses that add-on alone on a system
+that already is the `gapps` edition (`wrong_flavor`).
+
+**An update with its add-on (the Google apps edition moving to microG).** `APPLY_PACKAGE` of an update takes a second
+descriptor on the same write: the add-on zip that goes in with it (`job.addon`, `apply.h`). Only the `google-apps`
+add-on with a microG update (`bad_request` otherwise), and only the one made for the update's build: its `addon.json`
+`build` must equal the manifest's `build` (`wrong_base`; `make_addon.py --build`). The microG update is then accepted on a
+`gapps` system. The room checked first is the update's plus the add-on image. The add-on is copied after the package was
+read to its end, as `addons/<NN>-google-apps.img.tmp`, which pc-init never reads; right after the system is staged the
+image is renamed into place with its json (and the `chrome` add-on removed). If anything fails before that, the update's
+files and the add-on copy are both deleted; if the add-on cannot be put in place, the staged system is removed too, so
+the install keeps starting the old system with nothing changed. The previous system (the Google apps edition) also gets
+the add-on laid over it when GRUB falls back to it: the add-on is the same set of Google apps with microG hidden, so it
+still starts.
 `PACKAGE_INFO` reads the
 whole package to check every hash and writes nothing; its `size` is what the package writes (images
 decompressed, kernel, initrd). `APPLY_PACKAGE` checks the room first (`no_room`) and reports the steps
@@ -397,6 +419,38 @@ Loaders kept: when a package carries the `bootloader` member, `APPLY_PACKAGE` al
 menu" only when it is 1. `REINSTALL_LOADERS` puts that copy on every ESP with our menu through the same checks
 (same key only, our folders only, backup and rollback in `EFI/LineageOS/backup/`), rewrites every `grub.cfg`
 and answers `OK loaders=updated|same|not_ours|other_key|bad|failed`, or `ERR code=no_loaders` when no copy is kept.
+
+### Add-ons from other apps
+
+The first start setup (the SetupWizard page of the microG edition) installs the Google apps add-on through this app,
+with the same download and `APPLY_PACKAGE` as System updates > Add-ons. Both entry points need the signature permission
+`org.lineageos.pcinstaller.permission.MANAGE_ADDONS` (`signature|privileged`; the caller declares `<uses-permission>`
+and is platform-signed).
+
+**Status** (`AddonStatusProvider`): `contentResolver.call(Uri.parse("content://org.lineageos.pcinstaller.addons"),
+"status", "google-apps", null)` returns a Bundle:
+
+| Key | Values |
+| --- | --- |
+| `edition` | `gapps` (Google apps edition: the page is not shown), `microg`, `none` |
+| `state` | `active` (laid over the running system), `pending` (installed, waits for a restart), `absent` |
+
+The page shows only when `edition` is `microg` and `state` is `absent`. The call blocks up to a few seconds (it asks
+pc-installd); make it off the main thread. Any other method returns null.
+
+**Install** (`AddonInstallActivity`): `startActivityForResult(Intent("org.lineageos.pcinstaller.action.INSTALL_ADDON")
+.setPackage("org.lineageos.pcinstaller").putExtra("name", "google-apps"), ...)`. The page reads the add-on from
+`updates.json` (title, description and size in the app's language), offers "Install" and "Not now", shows the download
+(speed, time left) and the install steps, and ends with "Restart now" and "Restart later". Results:
+
+| Result | When |
+| --- | --- |
+| `RESULT_OK` | installed and waiting for a restart ("Restart later" or Back after the install); "Restart now" restarts right away |
+| `RESULT_CANCELED`, no extra | "Not now" or Back before anything failed (a started download stops, its partial file stays for a later try) |
+| `RESULT_CANCELED`, extra `error` | `offline` (list or download unreachable), `no_room`, `not_found` (no such add-on in the list), `wrong_flavor` (an edition the add-on is not for, such as `gapps`), `io` (anything else) |
+
+After a failure the page stays open with the message and "Install" tries again; the result is sent when the person
+leaves it.
 
 ### Errors
 

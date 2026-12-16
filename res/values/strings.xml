@@ -373,4 +373,13 @@
     <string name="space_progress_title">Creating the partition</string>
     <string name="error_partition_failed">The partition could not be created. Try again.</string>
     <string name="error_mount_failed_generic">The partition could not be opened. Check the disk and try again.</string>
+    <string name="error_download_no_room">There is not enough free space to download the update and the Google apps add-on. Free some space and try again.</string>
+    <string name="error_addon_not_found">This add-on is not available right now. Try again later in System updates.</string>
+    <string name="offer_update_with_addon">Comes with the Google apps add-on, so Play services, the Play Store and your Google apps stay.</string>
+    <string name="addon_setup_loading">Looking for the add-on…</string>
+    <string name="addon_setup_size">Download size: %1$s</string>
+    <string name="addon_setup_done">Installed. Restart to start using it.</string>
+    <string name="addon_setup_skip">Not now</string>
+    <string name="addon_setup_later">Restart later</string>
+    <string name="addon_setup_restart">Restart now</string>
 </resources>

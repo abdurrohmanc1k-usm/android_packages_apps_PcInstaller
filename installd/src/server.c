@@ -31,6 +31,7 @@ struct request {
 	reply_fn reply;
 	void *ctx;
 	int fd;          /* the package a request carries, or -1 */
+	int addon_fd;    /* APPLY_PACKAGE of an update: the add-on zip that comes with it, or -1 */
 	struct line *ok; /* the closing OK line, which some requests give fields */
 };
 
@@ -650,7 +651,11 @@ static const char *handle_apply_package(const struct request *q)
 	if (is_addon_zip(q->fd))
 		return handle_apply_addon(q);
 	const char *locale = find_field(q->m, "locale") ? find_field(q->m, "locale") : "";
+	struct addon_zip zip;
 	const char *error = is_valid_locale(locale) ? open_request_package(q, &job, &pkg) : "bad_request";
+	/* A second descriptor: the google-apps add-on that goes in with this update (apply.h, job.addon). */
+	error = error || q->addon_fd < 0 ? error : open_addon_zip(&zip, q->addon_fd);
+	job.addon = !error && q->addon_fd >= 0 ? &zip : NULL;
 	if (!error) {
 		struct room_report room = { 0 };
 		job.locale = locale;
@@ -1140,11 +1145,11 @@ static const char *dispatch(const struct request *q)
 	return "bad_request";
 }
 
-void handle_line_with_fd(struct server *s, const char *line, int fd, reply_fn reply, void *ctx)
+void handle_line_with_fds(struct server *s, const char *line, const int *fds, int count, reply_fn reply, void *ctx)
 {
 	struct msg m;
 	struct line ok;
-	struct request q = { s, &m, reply, ctx, fd, &ok };
+	struct request q = { s, &m, reply, ctx, count > 0 ? fds[0] : -1, count > 1 ? fds[1] : -1, &ok };
 	line_begin(&ok, "OK");
 	const char *error = parse_msg(line, &m) ? "bad_request" : dispatch(&q);
 	if (error) {
@@ -1152,6 +1157,11 @@ void handle_line_with_fd(struct server *s, const char *line, int fd, reply_fn re
 		return;
 	}
 	send_line(&q, &ok);
+}
+
+void handle_line_with_fd(struct server *s, const char *line, int fd, reply_fn reply, void *ctx)
+{
+	handle_line_with_fds(s, line, &fd, 1, reply, ctx);
 }
 
 void handle_line(struct server *s, const char *line, reply_fn reply, void *ctx)

@@ -11,6 +11,8 @@
 #include "package.h"
 #include "sysops.h"
 
+struct addon_zip;
+
 /* What an update needed and what the install's partition had, filled when it fails for lack of room. */
 struct room_report {
 	unsigned long long free, need;
@@ -30,13 +32,18 @@ struct apply_job {
 	const char *current_build;      /* the running system's ro.system.build.date.utc */
 	int is_previous;                /* the running system is the previous one (pc.previous=1) */
 	const char *current_flavor;
+	/* update only, may be NULL: the google-apps add-on made for the update's build, written with it in the same apply
+	 * (the Google apps edition moves to the microG update plus that add-on). Its fd stays the caller's. */
+	const struct addon_zip *addon;
 	struct room_report *room;       /* may be NULL; written when run_apply fails with no_room */
 	char *loaders;                  /* may be NULL (16 bytes): how the ESP's loaders went, find_refresh_name(); empty
 	                                 * when the package carried none */
 };
 
-/* pkg is open (signature checked). Errors: not_installed, wrong_flavor, wrong_base, no_room, bad_package,
- * io, mount_failed, menu_failed. Progress steps: prepare, kernel, system, boot, finish. */
+/* pkg is open (signature checked). With job->addon, the add-on is committed together with the staged system: when
+ * either fails, neither is in place. Errors: not_installed, wrong_flavor, wrong_base (also an add-on made for another
+ * build), bad_request (an add-on with a patch or a non-microG update), addon_included, no_room, bad_package, io,
+ * mount_failed, menu_failed. Progress steps: prepare, kernel, system, boot, finish. */
 int run_apply(const struct apply_job *job, struct package *pkg, install_progress progress, void *ctx,
 	      const char **error);
 /* Errors: bad_request (no such patch), io, mount_failed, menu_failed. */

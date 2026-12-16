@@ -23,8 +23,10 @@ class LocalSocketTransport(private val socket: LocalSocket) : Transport, Closeab
      * LocalSocket attaches the pending descriptors to every write until they are cleared, so they go with this
      * line's single write and are dropped right after.
      */
-    override fun sendWithFile(line: String, file: FileDescriptor) {
-        socket.setFileDescriptorsForSend(arrayOf(file))
+    override fun sendWithFile(line: String, file: FileDescriptor) = sendWithFiles(line, listOf(file))
+
+    override fun sendWithFiles(line: String, files: List<FileDescriptor>) {
+        socket.setFileDescriptorsForSend(files.toTypedArray())
         try {
             send(line)
         } finally {

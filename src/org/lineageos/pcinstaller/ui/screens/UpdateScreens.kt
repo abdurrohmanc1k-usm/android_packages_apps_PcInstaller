@@ -222,10 +222,12 @@ private fun BootMenuCard(state: FlowState, busy: Boolean, actions: Actions) {
 private fun OfferGrid(offer: Offer, state: FlowState, busy: Boolean, actions: Actions) {
     val context = LocalContext.current
     if (offer.isEmpty) return UpToDate(state)
+    // The Google apps edition gets the microG update with the google-apps add-on: one download of both, one apply.
+    val withAddon = offer.companion?.let { stringResource(R.string.offer_update_with_addon) }
     val system = listOfNotNull(offer.update).map { u ->
         composable {
-            OfferTile(Icons.Rounded.SystemUpdate, stringResource(R.string.offer_update_title), null,
-                stringResource(R.string.offer_details, u.version, Texts.bytes(context, u.size)), busy,
+            OfferTile(Icons.Rounded.SystemUpdate, stringResource(R.string.offer_update_title), withAddon,
+                stringResource(R.string.offer_details, u.version, Texts.bytes(context, u.size + (offer.companion?.size ?: 0))), busy,
                 news = findNews(state, u.version)) { actions.download(u) }
         }
     }

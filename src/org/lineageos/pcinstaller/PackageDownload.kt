@@ -186,12 +186,19 @@ class PackageDownload(
         onProgress(DownloadProgress(phase, done, total, speed))
     }
 
-    private companion object {
-        const val BUFFER = 1 shl 16
-        const val MIRROR_TRIES = 4
-        const val REPORT_EVERY_MS = 200L
-        const val HTTP_RANGE_NOT_SATISFIABLE = 416
-        val RESUMES = mapOf(HttpURLConnection.HTTP_OK to false, HttpURLConnection.HTTP_PARTIAL to true)
-        val RANGE = Regex("""bytes (\d+)-""")
+    companion object {
+        /** What is left to download of entry into dir: all of it, or what a resumable partial file lacks. */
+        fun findMissingBytes(entry: CatalogEntry, dir: File): Long {
+            val file = File(dir, "package.tar")
+            val isSame = runCatching { File(dir, "package.source").readText() }.getOrNull() == "${entry.url}\n${entry.sha256}\n"
+            return (entry.size - (file.length().takeIf { isSame && it <= entry.size } ?: 0)).coerceAtLeast(0)
+        }
+
+        private const val BUFFER = 1 shl 16
+        private const val MIRROR_TRIES = 4
+        private const val REPORT_EVERY_MS = 200L
+        private const val HTTP_RANGE_NOT_SATISFIABLE = 416
+        private val RESUMES = mapOf(HttpURLConnection.HTTP_OK to false, HttpURLConnection.HTTP_PARTIAL to true)
+        private val RANGE = Regex("""bytes (\d+)-""")
     }
 }

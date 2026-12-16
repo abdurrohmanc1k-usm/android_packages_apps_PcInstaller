@@ -10,6 +10,10 @@ interface Transport {
     /** Sends line with file's descriptor attached to the same write (SCM_RIGHTS), for the package commands. */
     fun sendWithFile(line: String, file: FileDescriptor): Unit = throw IOException("this transport cannot pass files")
 
+    /** Sends line with several descriptors on the same write, in order (an update and the add-on that comes with it). */
+    fun sendWithFiles(line: String, files: List<FileDescriptor>): Unit =
+        files.singleOrNull()?.let { sendWithFile(line, it) } ?: throw IOException("this transport cannot pass several files")
+
     /** The next line without its newline, or null when the daemon hung up. */
     fun readLine(): String?
 }
@@ -40,11 +44,16 @@ class InstallerClient(private val transport: Transport) {
 
     /** Reads an update, patch or add-on file; the reply's fields are on its OK line. */
     fun packageInfo(file: FileDescriptor): DaemonResult<PackageInfo> =
-        request("PACKAGE_INFO", file = file) { lines -> lines.single("OK").toPackageInfo() }
+        request("PACKAGE_INFO", files = listOf(file)) { lines -> lines.single("OK").toPackageInfo() }
 
-    /** Stages an update, applies a patch or adds an add-on; it takes effect on the next start. locale: the app's language tag. */
-    fun applyPackage(file: FileDescriptor, locale: String, onProgress: (InstallStep, Int) -> Unit): DaemonResult<Unit> =
-        request("APPLY_PACKAGE", "locale" to locale, file = file, onLine = { m -> m.reportProgress(onProgress) }) { }
+    /**
+     * Stages an update, applies a patch or adds an add-on; it takes effect on the next start. locale: the app's language
+     * tag. addon: with an update, the add-on zip that goes in with it (both or neither).
+     */
+    fun applyPackage(
+        file: FileDescriptor, locale: String, onProgress: (InstallStep, Int) -> Unit, addon: FileDescriptor? = null,
+    ): DaemonResult<Unit> =
+        request("APPLY_PACKAGE", "locale" to locale, files = listOfNotNull(file, addon), onLine = { m -> m.reportProgress(onProgress) }) { }
 
     /** Whether an update left a copy of the startup menu's loaders to reinstall. */
     fun loadersKept(): DaemonResult<Boolean> = request("LOADERS") { lines -> lines.single("OK").flag("loaders_kept") }
@@ -116,19 +125,19 @@ class InstallerClient(private val transport: Transport) {
     private fun <T> request(
         word: String,
         vararg fields: Pair<String, Any>,
-        file: FileDescriptor? = null,
+        files: List<FileDescriptor> = emptyList(),
         onLine: (Message) -> Unit = {},
         build: (List<Message>) -> T,
     ): DaemonResult<T> = try {
-        send(LineCodec.format(word, *fields), file)
+        send(LineCodec.format(word, *fields), files)
         readReply(onLine, build)
     } catch (e: IOException) {
         DaemonResult.Failed(InstallError.DAEMON_UNREACHABLE)
     }
 
-    private fun send(line: String, file: FileDescriptor?) {
-        if (file == null) return transport.send(line)
-        transport.sendWithFile(line, file)
+    private fun send(line: String, files: List<FileDescriptor>) {
+        if (files.isEmpty()) return transport.send(line)
+        transport.sendWithFiles(line, files)
     }
 
     /** build gets the data lines and then the OK line, which carries fields for some commands. */

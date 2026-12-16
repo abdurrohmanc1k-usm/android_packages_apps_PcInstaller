@@ -13,6 +13,7 @@ import org.lineageos.pcinstaller.core.Changelog
 import org.lineageos.pcinstaller.core.ChangelogSection
 import org.lineageos.pcinstaller.core.DaemonResult
 import org.lineageos.pcinstaller.core.InstallError
+import org.lineageos.pcinstaller.core.SystemFeed
 
 /** The online update list (github.com/mateusseiboth/lineage-pc-updates); PackageDownload fetches its files. */
 object OnlineUpdates {
@@ -47,8 +48,15 @@ object OnlineUpdates {
             updates = updates.entries.associate { (flavor, entry) -> flavor as String to parseEntry(entry as Map<*, *>) },
             patches = patches.map { parseEntry(it as Map<*, *>) },
             addons = (json["addons"] as? List<*> ?: emptyList<Any>()).map { parseAddon(it as Map<*, *>) },
+            system = (json["system"] as? Map<*, *>)?.let(::parseSystem),
         )
     }
+
+    /** "system": the one update, its edition and, per other edition, the add-on that must come with it. */
+    private fun parseSystem(json: Map<*, *>): SystemFeed = SystemFeed(
+        entry = parseEntry(json), flavor = json["flavor"]?.toString().orEmpty().trim(),
+        requires = (json["requires"] as? Map<*, *>).orEmpty().entries.associate { (k, v) -> k.toString() to v.toString().trim() },
+    )
 
     private fun parseAddon(json: Map<*, *>): CatalogAddon {
         fun text(key: String) = json[key]?.toString().orEmpty().trim()
@@ -57,6 +65,7 @@ object OnlineUpdates {
             version = text("version"), url = text("url"), size = text("size").toLongOrNull() ?: 0,
             sha256 = text("sha256").lowercase(),
             flavors = (json["flavors"] as? List<*>).orEmpty().map { it.toString().trim() },
+            build = text("build"),
         )
     }
 

@@ -176,6 +176,9 @@ static int read_addon_json(const char *text, size_t len, struct addon_zip *z)
 	if (copy_key(text, t, "version", z->version, sizeof z->version))
 		z->version[0] = '\0';
 	clean_title(z->version);
+	/* The system build the add-on was checked against (make_addon.py --build); optional for a person's add-on. */
+	if (copy_key(text, t, "build", z->build, sizeof z->build) || z->build[strspn(z->build, "0123456789")])
+		z->build[0] = '\0';
 	if (!*z->title)
 		snprintf(z->title, sizeof z->title, "%s", z->name);
 	return 0;
@@ -336,18 +339,18 @@ static int find_next_prefix(const struct addon_file *files, int count)
 
 static const char *find_io_error(void) { return errno == ENOSPC ? "no_room" : "io"; }
 
-static const char *check_room(const struct addon_run *r, unsigned long long need)
+static const char *check_room(const char *dir, unsigned long long need)
 {
 	struct statvfs sv;
-	make_dirs(r->dir, 0755);
-	if (statvfs(r->dir, &sv))
+	make_dirs(dir, 0755);
+	if (statvfs(dir, &sv))
 		return "io";
 	return (unsigned long long)sv.f_bavail * sv.f_frsize < need + ADDON_MARGIN ? "no_room" : NULL;
 }
 
-static const char *copy_image(const struct addon_zip *z, const char *tmp, install_progress progress, void *ctx)
+/* Copies the image out of the zip; on_bytes gets each chunk written. */
+static const char *copy_image(const struct addon_zip *z, const char *tmp, copy_progress on_bytes, void *ctx)
 {
-	int percent = -1;
 	unsigned char *buf = malloc(COPY_CHUNK);
 	int out = buf ? open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644) : -1;
 	const char *error = out < 0 ? "io" : NULL;
@@ -358,8 +361,8 @@ static const char *copy_image(const struct addon_zip *z, const char *tmp, instal
 		if (n <= 0 || write_all(out, buf, (size_t)n))
 			error = n <= 0 ? "bad_package" : find_io_error();
 		done += n > 0 ? (unsigned long long)n : 0;
-		if ((int)(done * 99 / z->image_size) != percent)
-			progress(ctx, "system", percent = (int)(done * 99 / z->image_size));
+		if (n > 0)
+			on_bytes(ctx, (unsigned long long)n);
 	}
 	if (out >= 0)
 		error = error ? error : (fsync(out) ? "io" : NULL);
@@ -369,53 +372,37 @@ static const char *copy_image(const struct addon_zip *z, const char *tmp, instal
 	return error;
 }
 
-static int save_sidecar(const struct addon_run *r, const char *stem, const struct addon_zip *z)
+static void build_stage_path(const struct addon_stage *st, const char *suffix, char *out, size_t cap)
 {
-	char text[ADDON_TITLE_MAX + ADDON_NAME_MAX + ADDON_VERSION_MAX + 80], file[NAME_MAX + 8], path[PATH_MAX];
+	snprintf(out, cap, "%s/%s%s", st->dir, st->stem, suffix);
+}
+
+static int save_sidecar(const struct addon_stage *st)
+{
+	const struct addon_zip *z = st->z;
+	char text[ADDON_TITLE_MAX + ADDON_NAME_MAX + ADDON_VERSION_MAX + 80], path[PATH_MAX];
 	snprintf(text, sizeof text, "{\n  \"name\": \"%s\",\n  \"title\": \"%s\",\n  \"version\": \"%s\"\n}\n", z->name,
 		 z->title, z->version);
-	snprintf(file, sizeof file, "%s.json", stem);
-	build_path(r, file, path, sizeof path);
+	build_stage_path(st, ".json", path, sizeof path);
 	return save_text_file(path, text);
 }
 
-/* Writes addons/<stem>.img through a .tmp that pc-init does not read, then the json that names it. */
-static const char *write_addon(const struct addon_run *r, const char *stem, const struct addon_zip *z,
-			       install_progress progress, void *ctx)
+/* Deletes an add-on's image and the json next to it; file is NN-name.img. */
+static int remove_addon_files(const char *dir, const char *file)
 {
-	char file[NAME_MAX + 8], tmp[PATH_MAX + 8], path[PATH_MAX];
-	snprintf(file, sizeof file, "%s.img", stem);
-	build_path(r, file, path, sizeof path);
-	snprintf(tmp, sizeof tmp, "%s.tmp", path);
-	const char *error = copy_image(z, tmp, progress, ctx);
-	if (!error && rename(tmp, path))
-		error = "io";
-	if (!error && save_sidecar(r, stem, z)) {
-		remove_tree(path);
-		error = "io";
-	}
-	if (error)
-		remove_tree(tmp);
-	return error;
-}
-
-/* Deletes an add-on's image and the json next to it. */
-static int remove_addon_files(const struct addon_run *r, const struct addon_file *found)
-{
-	char file[NAME_MAX + 1], path[PATH_MAX];
-	build_path(r, found->file, path, sizeof path);
-	snprintf(file, sizeof file, "%.*s.json", (int)strlen(found->file) - 4, found->file);
+	char path[PATH_MAX];
+	snprintf(path, sizeof path, "%s/%s", dir, file);
 	int failed = remove_tree(path);
-	build_path(r, file, path, sizeof path);
+	snprintf(path, sizeof path, "%s/%.*s.json", dir, (int)strlen(file) - 4, file);
 	return remove_tree(path) || failed;
 }
 
-static const char *add_to_folder(const struct addon_run *r, const struct addon_zip *z, install_progress progress,
-				 void *ctx)
+/* Where z goes in addons/ (the same name keeps its place) and the chrome add-on it replaces; the checks of a
+ * person's add-on. */
+static const char *plan_addon(const struct addon_run *r, const struct addon_zip *z, struct addon_stage *st)
 {
 	static struct addon_file files[MAX_ADDONS];
-	char stem[NAME_MAX + 1];
-	const char *error = is_kept_name(z->name) ? "bad_request" : check_room(r, z->image_size);
+	const char *error = is_kept_name(z->name) ? "bad_request" : NULL;
 	int count = error ? 0 : read_files(r, files);
 	const struct addon_file *same = error ? NULL : find_file(files, count, z->name);
 	int prefix = find_next_prefix(files, count);
@@ -428,15 +415,94 @@ static const char *add_to_folder(const struct addon_run *r, const struct addon_z
 		error = "io";
 	if (error)
 		return error;
+	*st = (struct addon_stage){ .z = z };
+	snprintf(st->dir, sizeof st->dir, "%s", r->dir);
 	if (same)
-		snprintf(stem, sizeof stem, "%.*s", (int)strlen(same->file) - 4, same->file);
+		snprintf(st->stem, sizeof st->stem, "%.*s", (int)strlen(same->file) - 4, same->file);
 	if (!same)
-		snprintf(stem, sizeof stem, "%02d-%s", prefix, z->name);
-	error = write_addon(r, stem, z, progress, ctx);
-	/* The same apply takes the chrome add-on out: google-apps has its files. */
-	const struct addon_file *chrome = !error && !strcmp(z->name, GOOGLE_APPS_ADDON) ? find_file(files, count, CHROME_ADDON) : NULL;
-	if (chrome && !chrome->info.is_bundled && remove_addon_files(r, chrome))
-		error = "io";
+		snprintf(st->stem, sizeof st->stem, "%02d-%s", prefix, z->name);
+	/* google-apps has the chrome add-on's files: the same commit takes that one out. */
+	const struct addon_file *chrome = !strcmp(z->name, GOOGLE_APPS_ADDON) ? find_file(files, count, CHROME_ADDON) : NULL;
+	if (chrome && !chrome->info.is_bundled)
+		snprintf(st->chrome, sizeof st->chrome, "%s", chrome->file);
+	return NULL;
+}
+
+/* addons/<stem>.img.tmp: pc-init reads only .img files, so nothing changes until the commit. */
+static const char *write_stage(struct addon_stage *st, copy_progress on_bytes, void *ctx)
+{
+	char tmp[PATH_MAX];
+	build_stage_path(st, ".img.tmp", tmp, sizeof tmp);
+	make_dirs(st->dir, 0755);
+	const char *error = copy_image(st->z, tmp, on_bytes, ctx);
+	st->is_staged = !error;
+	if (error)
+		remove_tree(tmp);
+	return error;
+}
+
+const char *stage_addon(const char *folder, const struct addon_zip *z, copy_progress on_bytes, void *ctx,
+			struct addon_stage *out)
+{
+	struct addon_run r = { 0 };
+	snprintf(r.dir, sizeof r.dir, "%s/" ADDONS_DIR, folder);
+	const char *error = plan_addon(&r, z, out);
+	return error ? error : write_stage(out, on_bytes, ctx);
+}
+
+/* The image takes its name, then the json that says who added it; the chrome add-on goes. */
+const char *commit_addon(struct addon_stage *st)
+{
+	char tmp[PATH_MAX], path[PATH_MAX];
+	build_stage_path(st, ".img.tmp", tmp, sizeof tmp);
+	build_stage_path(st, ".img", path, sizeof path);
+	if (!st->is_staged || rename(tmp, path))
+		return "io";
+	st->is_staged = 0;
+	if (save_sidecar(st)) {
+		remove_tree(path);
+		return "io";
+	}
+	return *st->chrome && remove_addon_files(st->dir, st->chrome) ? "io" : NULL;
+}
+
+void drop_addon(struct addon_stage *st)
+{
+	char tmp[PATH_MAX];
+	build_stage_path(st, ".img.tmp", tmp, sizeof tmp);
+	remove_tree(tmp);
+	st->is_staged = 0;
+	rmdir(st->dir); /* only when empty */
+}
+
+/* Progress of a lone add-on: the bytes copied as 0..99 of the "system" step. */
+struct copy_meter {
+	install_progress progress;
+	void *ctx;
+	unsigned long long done, total;
+	int percent;
+};
+
+static void on_copied(void *ctx, unsigned long long bytes)
+{
+	struct copy_meter *m = ctx;
+	m->done += bytes;
+	int percent = (int)(m->done * 99 / (m->total ? m->total : 1));
+	if (percent != m->percent)
+		m->progress(m->ctx, "system", m->percent = percent);
+}
+
+static const char *add_to_folder(const struct addon_run *r, const struct addon_zip *z, install_progress progress,
+				 void *ctx)
+{
+	struct addon_stage st = { 0 };
+	struct copy_meter meter = { progress, ctx, 0, z->image_size, -1 };
+	const char *error = check_room(r->dir, z->image_size);
+	error = error ? error : plan_addon(r, z, &st);
+	error = error ? error : write_stage(&st, on_copied, &meter);
+	error = error ? error : commit_addon(&st);
+	if (error && st.is_staged)
+		drop_addon(&st);
 	return error;
 }
 
@@ -472,7 +538,7 @@ int run_remove_addon(const struct apply_job *job, const char *name, const char *
 	if (!*error && (!found || found->info.is_bundled))
 		*error = "bad_request";
 	if (!*error) {
-		if (remove_addon_files(&r, found))
+		if (remove_addon_files(r.dir, found->file))
 			*error = "io";
 		rmdir(r.dir); /* only when empty */
 		sync();
