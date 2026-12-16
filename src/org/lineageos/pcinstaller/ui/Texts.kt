@@ -6,12 +6,14 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import org.lineageos.pcinstaller.R
+import org.lineageos.pcinstaller.core.Changelog
 import org.lineageos.pcinstaller.core.DataForm
 import org.lineageos.pcinstaller.core.DownloadPhase
 import org.lineageos.pcinstaller.core.DownloadProgress
 import org.lineageos.pcinstaller.core.InstallError
 import org.lineageos.pcinstaller.core.LoadersResult
 import org.lineageos.pcinstaller.core.RoomShortage
+import org.lineageos.pcinstaller.core.RunningBuild
 import org.lineageos.pcinstaller.core.InstallStep
 import org.lineageos.pcinstaller.core.SystemForm
 
@@ -74,11 +76,15 @@ object Texts {
         "none" to R.string.edition_none,
     )
 
+    /** The edition key of a microG install with the google-apps add-on; its flavor stays microg. */
+    private const val GOOGLE_APPS_EDITION = "microg+google-apps"
+
     /** The running system's edition inside a sentence ("Installed system: <date>, <edition>."). */
     private val INSTALLED_EDITIONS = mapOf(
         "gapps" to R.string.installed_edition_gapps,
         "microg" to R.string.installed_edition_microg,
         "none" to R.string.installed_edition_none,
+        GOOGLE_APPS_EDITION to R.string.installed_edition_microg_google_apps,
     )
 
     private val STEPS = mapOf(
@@ -154,12 +160,18 @@ object Texts {
     fun date(utcSeconds: Long, locale: Locale): String =
         DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(utcSeconds * 1000))
 
-    /** "<date>, <edition>" for the running system; the edition alone names it when the date is unknown. */
-    fun installedSystem(context: Context, utcSeconds: Long, flavor: String): String {
+    /**
+     * "version 20261216-1540, edition with microG" for the running system: the release stamp of the update and ISO
+     * file names (ro.build.version.incremental), the build date on builds without one, the edition alone when both
+     * are unknown. Settings > About shows the same stamp.
+     */
+    fun installedSystem(context: Context, running: RunningBuild): String {
         val locale = context.resources.configuration.locales[0]
-        val edition = INSTALLED_EDITIONS[flavor]?.let(context::getString)
-        val date = date(utcSeconds, locale).takeIf { utcSeconds > 0 }
-        return listOfNotNull(date, edition).joinToString(", ")
+        val editionKey = GOOGLE_APPS_EDITION.takeIf { running.googleApps } ?: running.flavor
+        val edition = INSTALLED_EDITIONS[editionKey]?.let(context::getString)
+        val version = Changelog.readStamp(running.incremental)?.let { context.getString(R.string.installed_version, it) }
+            ?: date(running.dateUtc, locale).takeIf { running.dateUtc > 0 }
+        return listOfNotNull(version, edition).joinToString(", ")
     }
 
     private val DOWNLOAD_PHASES = mapOf(

@@ -14,5 +14,6 @@ object RunningSystem {
         build = SystemProperties.get("ro.system.build.date.utc"),
         flavor = Updates.findEdition { File(SYSTEM_ROOT, it).isDirectory },
         incremental = SystemProperties.get("ro.build.version.incremental"),
+        googleApps = Updates.hasGoogleAppsAddon { File(SYSTEM_ROOT, it).isDirectory },
     )
 }

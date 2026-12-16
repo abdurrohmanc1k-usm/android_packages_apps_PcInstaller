@@ -14,6 +14,8 @@ data class RunningBuild(
     val flavor: String,
     /** ro.build.version.incremental: the release stamp without its dash (202612141847) on recent builds. */
     val incremental: String = "",
+    /** The google-apps add-on is installed: the flavor stays microg, the person sees the Google apps too. */
+    val googleApps: Boolean = false,
 )
 
 /** One file of the online update list (updates.json): an update of one edition, or a patch. */
@@ -67,11 +69,12 @@ data class Offer(val update: CatalogEntry?, val patches: List<CatalogEntry>, val
 object Updates {
     private const val GOOGLE_APPS_ADDON = "google-apps"
     private const val CHROME_ADDON = "chrome"
+    private const val GOOGLE_APPS_MARK = "product/etc/pc-addons/google-apps"
 
     /** The marks pc-installd reads for the edition (installd/src/source.c, FLAVOR_MARKS), relative to /system. */
     private val EDITION_MARKS = listOf(
         // The google-apps add-on over microG: still the microG edition, so it keeps getting the microG update.
-        "product/etc/pc-addons/google-apps" to "microg",
+        GOOGLE_APPS_MARK to "microg",
         "product/priv-app/Phonesky" to "gapps",
         "system_ext/priv-app/Phonesky" to "gapps",
         "priv-app/Phonesky" to "gapps",
@@ -82,6 +85,9 @@ object Updates {
 
     /** microG's FakeStore also answers to the Play Store's package, so the edition is told by folders. */
     fun findEdition(isDir: (String) -> Boolean): String = EDITION_MARKS.firstOrNull { isDir(it.first) }?.second ?: "none"
+
+    /** The google-apps add-on leaves its folder in the system it lays over. */
+    fun hasGoogleAppsAddon(isDir: (String) -> Boolean): Boolean = isDir(GOOGLE_APPS_MARK)
 
     /** An update of the running edition with a newer build and a file to download; patches for this build not applied yet. */
     fun findOffer(catalog: Catalog, running: RunningBuild, applied: List<Patch>, installed: List<Addon> = emptyList()): Offer = Offer(

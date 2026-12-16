@@ -42,8 +42,11 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
   back, Enter does the main action, arrows and Tab move the focus. Screens slide on the step direction (about
   300 ms) and stand still when the animator scale is 0. Same look and colors as Files and Disks.
 - **Installed system:** the app is "System updates" (launcher, and Settings > System > "System update") and
-  opens on its updates screen, under a line naming the installed system by its build date and edition
-  ("Installed system: Nov 27, 2026, edition with Google services."). Package format and daemon side:
+  opens on its updates screen, under a line naming the installed system by its release stamp and edition
+  ("Installed system: version 20261216-1540, edition with microG."). The stamp is `ro.build.version.incremental`
+  (BUILD_NUMBER, set from the stamp of the update and ISO file names) as YYYYMMDD-HHMM, the build date on builds
+  without one; with the google-apps add-on the edition reads "edition with microG and Google apps". Settings >
+  About > Version shows the same stamp. Package format and daemon side:
   `device/pc/pc_x86_64/docs/UPDATES.md`.
   - **Check for updates:** fetches the online list,
     `https://raw.githubusercontent.com/mateusseiboth/lineage-pc-updates/main/updates.json` (format in that

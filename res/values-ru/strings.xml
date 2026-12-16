@@ -201,6 +201,8 @@
     <string name="downloading_body">Не выключайте компьютер и не отключайте интернет. Загрузку можно отменить и продолжить позже.</string>
     <string name="step_download">Загрузка файла</string>
     <string name="installed_system">Установленная система: %1$s.</string>
+    <string name="installed_version">версия %1$s</string>
+    <string name="installed_edition_microg_google_apps">редакция с microG и приложениями Google</string>
     <string name="installed_label">Установленная система</string>
     <string name="installed_edition_gapps">редакция с сервисами Google</string>
     <string name="installed_edition_microg">редакция с microG</string>

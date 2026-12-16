@@ -172,9 +172,9 @@ fun KeyNote(state: FlowState, busy: Boolean, actions: Actions) {
     SecondaryButton(stringResource(R.string.key_prepare), enabled = !busy, onClick = actions.prepareKey)
 }
 
-/** "27 de nov. de 2026, edição com serviços do Google": the running system in plain words. */
+/** "versão 20261216-1540, edição com microG": the running system in plain words. */
 @Composable
 fun installedSystem(state: FlowState): String {
     val running = state.running ?: return state.source!!.installed!!.version
-    return Texts.installedSystem(LocalContext.current, running.dateUtc, running.flavor)
+    return Texts.installedSystem(LocalContext.current, running)
 }

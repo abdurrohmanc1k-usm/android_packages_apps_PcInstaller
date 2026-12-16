@@ -202,6 +202,8 @@
     <string name="downloading_body">Keep the computer on and connected to the internet. You can cancel and continue later.</string>
     <string name="step_download">Downloading the file</string>
     <string name="installed_system">Installed system: %1$s.</string>
+    <string name="installed_version">version %1$s</string>
+    <string name="installed_edition_microg_google_apps">edition with microG and Google apps</string>
     <string name="installed_label">Installed system</string>
     <string name="installed_edition_gapps">edition with Google services</string>
     <string name="installed_edition_microg">edition with microG</string>

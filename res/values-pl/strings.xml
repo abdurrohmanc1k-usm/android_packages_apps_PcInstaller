@@ -154,6 +154,8 @@
     <string name="downloading_body">Pozostaw komputer włączony i połączony z Internetem. Możesz anulować i kontynuować później.</string>
     <string name="step_download">Pobieranie pliku</string>
     <string name="installed_system">Zainstalowany system: %1$s.</string>
+    <string name="installed_version">wersja %1$s</string>
+    <string name="installed_edition_microg_google_apps">edycja z microG i aplikacjami Google</string>
     <string name="installed_label">Zainstalowany system</string>
     <string name="installed_edition_gapps">edycja z usługami Google</string>
     <string name="installed_edition_microg">edycja z microG</string>
