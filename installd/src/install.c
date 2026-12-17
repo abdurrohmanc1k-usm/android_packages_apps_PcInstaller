@@ -392,12 +392,45 @@ static void apply_carry(struct run *r)
 		log_line("the session's settings were not kept");
 }
 
+/* /metadata on FAT, exFAT and NTFS: an ext4 image in the folder, as the data is. Those keep no owners (FAT, exFAT) or no
+ * SELinux labels (NTFS), and Android's init gives /metadata's folders both: on exFAT the chown of /metadata/aconfig
+ * failed and the system never finished starting (#410). Made for an install and for an update that has none; pc-init
+ * (device/pc/pc_x86_64) makes it too, and binds the folder's metadata/ (boot logs, firmware) into it. */
+#define METADATA_IMAGE "metadata.img"
+#define METADATA_IMAGE_SIZE (64ULL << 20)
+
+static const char *const METADATA_IMAGE_FS[] = { "vfat", "exfat", "ntfs" };
+
+static int needs_metadata_image(const struct run *r)
+{
+	for (size_t i = 0; i < sizeof METADATA_IMAGE_FS / sizeof *METADATA_IMAGE_FS; i++)
+		if (!strcmp(METADATA_IMAGE_FS[i], r->job->target->fs))
+			return !exists(in_folder(r, METADATA_IMAGE));
+	return 0;
+}
+
+static int write_metadata_image(struct run *r)
+{
+	if (!needs_metadata_image(r))
+		return 0;
+	char tmp[PATH_MAX];
+	snprintf(tmp, sizeof tmp, "%s.tmp", in_folder(r, METADATA_IMAGE));
+	int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+	int failed = fd < 0 || ftruncate(fd, (off_t)METADATA_IMAGE_SIZE);
+	if (fd >= 0)
+		close(fd);
+	failed = failed || r->job->ops->make_ext4(r->job->env, tmp) || rename(tmp, in_folder(r, METADATA_IMAGE));
+	if (failed)
+		remove_tree(tmp);
+	return failed ? -1 : 0;
+}
+
 static const char *step_data(struct run *r)
 {
 	for (size_t i = 0; i < sizeof DATA_WRITERS / sizeof *DATA_WRITERS; i++) {
 		if (strcmp(DATA_WRITERS[i].form, r->job->req.data_form))
 			continue;
-		if (DATA_WRITERS[i].write(r) || write_data_marker(r))
+		if (DATA_WRITERS[i].write(r) || write_metadata_image(r) || write_data_marker(r))
 			return "data_failed";
 		apply_carry(r);
 		return NULL;
@@ -730,6 +763,7 @@ int run_install(const struct install_job *job, install_progress progress, void *
 static const char *const INSTALL_FILES[] = {
 	"kernel",     "kernel.tmp",	"initrd.img",	  "initrd.img.tmp", "system.img", "system.img.tmp", "system",
 	"system.tmp", "system.old.img", "system.old",	  "data.img",	    "data.img.tmp", "userdata",
+	METADATA_IMAGE, METADATA_IMAGE ".tmp",
 	KERNEL_OLD,   INITRD_OLD,	SYSTEM_NEW_IMAGE, SYSTEM_NEW_IMAGE ".tmp", SYSTEM_NEW_DIR, SYSTEM_NEW_DIR ".tmp",
 	UPDATE_LOCALE, UPDATE_LOCALE ".tmp", PATCHES_DIR, UPDATE_KEY, UPDATE_KEY ".tmp", "metadata", "addons",
 };
