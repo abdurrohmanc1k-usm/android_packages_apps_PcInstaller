@@ -77,8 +77,8 @@ data class FlowState(
     /** Free space the person clicked: the confirmation to make a partition there is showing. */
     val spaceToUse: SpaceOffer? = null,
     /**
-     * "Include Google apps": a live install only. Off by default: the add-on is a download of several hundred MB (unless
-     * the USB drive has it), and the first start setup offers it too.
+     * "Include Google apps": a live install only. On by default only when the USB drive has the add-on (the person put it
+     * there); otherwise off: it is a download of several hundred MB, and the first start setup offers it too.
      */
     val googleApps: Boolean = false,
     /** The online list's Google apps add-on for the live system's build, looked up by the review when it is downloaded. */
@@ -388,7 +388,7 @@ object InstallerFlow {
         val screen = findLoadedScreen(e.source)
         val error = InstallError.SOURCE_MISSING.takeIf { screen == Screen.FAILED }
         return s.copy(source = e.source, partitions = e.partitions, patches = e.patches, addons = e.addons, running = e.running, offer = null, isLoadersKept = e.isLoadersKept, loadersResult = null,
-            screen = screen, error = error)
+            screen = screen, error = error, googleApps = e.source.stickGoogleApps > 0)
     }
 
     private fun onPartitionChosen(s: FlowState, e: FlowEvent.PartitionChosen): FlowState {

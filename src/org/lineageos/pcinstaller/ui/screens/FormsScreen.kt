@@ -138,7 +138,7 @@ private fun KeepSettingsCard(state: FlowState, busy: Boolean, actions: Actions) 
 /** The hint says where they come from: the USB drive (lineage-pc-addons/), or a download during the install. */
 private val GOOGLE_APPS_HINTS = mapOf(true to R.string.google_apps_hint_stick, false to R.string.google_apps_hint_download)
 
-/** Live install only: the Google apps add-on goes into the new install, so the first start has the Play Store. Off by default. */
+/** Live install only: the Google apps add-on goes into the new install, so the first start has the Play Store. */
 @Composable
 private fun GoogleAppsCard(state: FlowState, busy: Boolean, actions: Actions) {
     ContentCard(title = stringResource(R.string.google_apps_title), icon = Icons.Rounded.Apps, accent = Accent.TERTIARY) {

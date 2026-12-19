@@ -36,8 +36,9 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     else on the disk is touched.
   - **Keep the settings:** a checkbox on the install screen (on by default, live installs only). See "Keep the
     settings" below.
-  - **Include Google apps:** a switch on the install screen (live installs only, off by default: it is a download of
-    several hundred MB, and the first start setup offers the same add-on). When it is on, the new install gets the
+  - **Include Google apps:** a switch on the install screen (live installs only; on by default when the USB drive has
+    the add-on, see below, otherwise off: it is a download of several hundred MB, and the first start setup offers the
+    same add-on). When it is on, the new install gets the
     `google-apps` add-on in its `addons/` before its first start, written exactly as System updates > Add-ons writes
     it, so the first start already has Google Play services, the Play Store and the Google apps, and updates keep it
     (the install reads as `microg` with the add-on, like any install that added it later). The add-on must be the one
