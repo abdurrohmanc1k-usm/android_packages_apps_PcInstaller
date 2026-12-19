@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -32,7 +33,7 @@ import org.lineageos.pcinstaller.core.pickLanguage
 fun AddonSetupScreen(viewModel: AddonInstallViewModel, onInstall: () -> Unit, onCancel: () -> Unit, onRestart: () -> Unit) {
     val state by viewModel.state.collectAsState()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(32.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.safeDrawingPadding().padding(32.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             AddonHeader(state)
             STAGE_BODIES.getValue(state.stage)(state)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { StageButtons(state, onInstall, onCancel, onRestart) }
