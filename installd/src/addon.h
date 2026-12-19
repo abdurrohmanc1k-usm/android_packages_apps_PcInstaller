@@ -21,6 +21,9 @@
 #define GOOGLE_APPS_ADDON "google-apps"
 /* Chrome for desktop has its own add-on and the google-apps add-on carries the same files: the two never stack. */
 #define CHROME_ADDON "chrome"
+/* Add-on zips on the live USB drive, at the root of the partition holding the live system (pc-init lays them over the
+ * live session; the installer copies the Google apps one into a new install instead of downloading it). */
+#define LIVE_ADDONS_DIR "lineage-pc-addons"
 
 /* The zip's addon.img and addon.json, found and checked; the fd stays the caller's. */
 struct addon_zip {
@@ -67,6 +70,12 @@ const char *stage_addon(const char *folder, const struct addon_zip *z, copy_prog
 const char *commit_addon(struct addon_stage *st);
 /* Deletes a staged image that was not committed. */
 void drop_addon(struct addon_stage *st);
+/* True when z was made for build (ro.system.build.date.utc), or when either is unknown (an add-on that names no build). */
+int is_addon_for_build(const struct addon_zip *z, const char *build);
+/* The add-on zip called name in dir, a folder of add-on zips as they are downloaded (lineage-pc-addons/ on the live USB
+ * drive, LIVE_ADDONS_DIR): the last one in name order (the newest release) made for build. Returns its open descriptor
+ * with z filled, or -1 when there is none. */
+int find_addon_in_dir(const char *dir, const char *name, const char *build, struct addon_zip *z);
 /* Errors: bad_request (no such add-on, or a bundled one), io, mount_failed. */
 int run_remove_addon(const struct apply_job *job, const char *name, const char **error);
 

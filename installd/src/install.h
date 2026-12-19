@@ -9,6 +9,11 @@
 #include "source.h"
 #include "sysops.h"
 
+struct addon_zip;
+
+/* What became of the add-on laid in with an install: "added" or the error code (install_job.addon_result). */
+#define ADDON_RESULT_MAX 24
+
 struct install_job {
 	const struct sys_env *env;
 	const struct sys_ops *ops;
@@ -21,9 +26,13 @@ struct install_job {
 	int is_uefi;                   /* else BIOS: GRUB goes into the target disk's first sectors */
 	struct plan_request req;       /* already validated */
 	char id[24];                   /* hex install id */
+	/* May be NULL: the add-on laid in with the install (the Google apps choice), written into addons/ as System updates
+	 * > Add-ons writes it, so the first start already has it and updates keep it. Its fd stays the caller's. */
+	const struct addon_zip *addon;
+	char *addon_result;            /* ADDON_RESULT_MAX bytes, written when addon is set */
 };
 
-/* step: prepare, kernel, system, data, boot, finish; percent of the whole install. */
+/* step: prepare, kernel, system, addon (with an add-on), data, boot, finish; percent of the whole install. */
 typedef void (*install_progress)(void *ctx, const char *step, int percent);
 
 int run_install(const struct install_job *job, install_progress progress, void *ctx, const char **error);

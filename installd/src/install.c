@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "addon.h"
 #include "biosboot.h"
 #include "bootmenu.h"
 #include "carry.h"
@@ -271,6 +272,26 @@ static const char *step_system(struct run *r)
 		return NULL;
 	restore_system(r);
 	return "copy_failed";
+}
+
+/* ---- the add-on chosen with the install ------------------------------------------------- */
+
+/* It never fails the install: the system then starts without it, as the live one did, and the first start setup or
+ * System updates > Add-ons can add it. The app tells the person (the reply's addon= field). */
+static const char *step_addon(struct run *r)
+{
+	const struct install_job *job = r->job;
+	struct addon_stage st = { 0 };
+	if (!job->addon)
+		return NULL;
+	const char *error = stage_addon(r->folder, job->addon, on_bytes, r, &st);
+	error = error ? error : commit_addon(&st);
+	if (error && st.is_staged)
+		drop_addon(&st);
+	if (error)
+		log_line("the add-on %s was not added: %s", job->addon->name, error);
+	snprintf(job->addon_result, ADDON_RESULT_MAX, "%s", error ? error : "added");
+	return NULL;
 }
 
 /* ---- data ----------------------------------------------------------------------------- */
@@ -677,6 +698,7 @@ static const char *step_finish(struct run *r)
 static unsigned long long weight_none(const struct run *r) { (void)r; return 0; }
 static unsigned long long weight_kernel(const struct run *r) { return r->job->src->sizes.kernel + r->job->src->sizes.initrd; }
 static unsigned long long weight_system(const struct run *r) { return r->job->src->sizes.system; }
+static unsigned long long weight_addon(const struct run *r) { return r->job->addon ? r->job->addon->image_size : 0; }
 static unsigned long long weight_data(const struct run *r) { (void)r; return DATA_WEIGHT; }
 static unsigned long long weight_boot(const struct run *r) { (void)r; return BOOT_WEIGHT; }
 
@@ -688,7 +710,8 @@ struct step {
 
 static const struct step INSTALL_STEPS[] = {
 	{ "prepare", step_prepare, weight_none },  { "kernel", step_kernel, weight_kernel },
-	{ "system", step_system, weight_system }, { "data", step_data, weight_data },
+	{ "system", step_system, weight_system }, { "addon", step_addon, weight_addon },
+	{ "data", step_data, weight_data },
 	{ "boot", step_boot, weight_boot },	   { "finish", step_finish, weight_none },
 };
 

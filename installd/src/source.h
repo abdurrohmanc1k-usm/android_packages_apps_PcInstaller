@@ -44,6 +44,10 @@ int find_live_source(const struct sys_env *env, const struct sys_ops *ops, struc
 /* Mounts the source and measures what an install copies (kernel, initrd.img, system.img, GRUB, shim,
  * MokManager, the key); -1 if one is missing. */
 int mount_live_source(const struct sys_env *env, const struct sys_ops *ops, struct live_source *s);
+/* Mounts the partition that holds the live system (the source, or the partition of its ISO file) on <work>/stick, the
+ * path written to dir; -1 when it cannot be. The caller unmounts it. */
+int mount_live_stick(const struct sys_env *env, const struct sys_ops *ops, const struct live_source *s, char *dir,
+		     size_t cap);
 /* gapps (the Play Store), microg (microG's GmsCore without it) or none, from the running system's files:
  * the add-ons that bring or hide them are laid over it. */
 const char *find_running_flavor(const struct sys_env *env);

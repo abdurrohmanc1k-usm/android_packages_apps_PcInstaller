@@ -214,6 +214,35 @@ static void add_running_fields(struct server *s, struct line *l)
 	line_add_u64(l, "install_build_utc", installed ? s->running.build.utc : 0);
 }
 
+/* ---- add-ons on the live USB drive ---------------------------------------------------- */
+
+/* The add-on called name in lineage-pc-addons/ of the partition holding the live system, made for the system an
+ * install copies: its open descriptor with z filled, or -1. The drive's mount is detached right away (the descriptor
+ * keeps the file). */
+static int open_stick_addon(struct server *s, const char *name, struct addon_zip *z)
+{
+	char dir[PATH_MAX / 2], folder[PATH_MAX];
+	struct build_info build;
+	if (ensure_source(s) || read_source_build(s->env, s->ops, &s->src, &build) ||
+	    mount_live_stick(s->env, s->ops, &s->src, dir, sizeof dir))
+		return -1;
+	snprintf(folder, sizeof folder, "%s/" LIVE_ADDONS_DIR, dir);
+	int fd = find_addon_in_dir(folder, name, build.build, z);
+	s->ops->umount(s->env, dir);
+	return fd;
+}
+
+/* The size of its image (what an install with it needs more), 0 when the drive has none. */
+static unsigned long long measure_stick_addon(struct server *s, const char *name)
+{
+	struct addon_zip z;
+	int fd = open_stick_addon(s, name, &z);
+	if (fd < 0)
+		return 0;
+	close(fd);
+	return z.image_size;
+}
+
 static const char *handle_info(const struct request *q)
 {
 	struct server *s = q->s;
@@ -230,6 +259,7 @@ static const char *handle_info(const struct request *q)
 	line_add_u64(&l, "kernel", live ? s->src.sizes.kernel : 0);
 	line_add_u64(&l, "initrd", live ? s->src.sizes.initrd : 0);
 	line_add_u64(&l, "system", live ? s->src.sizes.system : 0);
+	line_add_u64(&l, "stick_google_apps", live ? measure_stick_addon(s, GOOGLE_APPS_ADDON) : 0);
 	add_running_fields(s, &l);
 	send_line(q, &l);
 	return NULL;
@@ -315,10 +345,12 @@ static void read_request(const struct msg *m, struct plan_request *r)
 	read_carry(m, r);
 }
 
-static const char *check_request(const struct request *q, struct checked *c)
+/* addon_size: the add-on laid in with the install, which the partition must hold too. */
+static const char *check_request(const struct request *q, struct checked *c, unsigned long long addon_size)
 {
 	*c = (struct checked){ 0 };
 	read_request(q->m, &c->req);
+	c->req.addon_size = addon_size;
 	if (ensure_source(q->s))
 		return "source_missing";
 	c->target = find_requested(q);
@@ -332,10 +364,14 @@ static const char *check_request(const struct request *q, struct checked *c)
 												    : NULL;
 }
 
+/* CHECK addon_size=: the size the app expects for the add-on it will send with INSTALL (the list's, or INFO's
+ * stick_google_apps). */
 static const char *handle_check(const struct request *q)
 {
 	struct checked c;
-	const char *error = check_request(q, &c);
+	unsigned long long addon_size = 0;
+	find_u64(q->m, "addon_size", &addon_size);
+	const char *error = check_request(q, &c, addon_size);
 	if (error)
 		return error;
 	const struct partition *esp = find_esp(q->s->parts, q->s->count, c.target);
@@ -388,16 +424,56 @@ static struct install_job build_job(const struct request *q, const struct partit
 				     .req = *req };
 }
 
-static const char *handle_install(const struct request *q)
+static const char *check_addon_edition(const struct request *q, const struct addon_zip *zip);
+
+/* The add-on sent with the line (the app downloaded it), else the one on the live USB drive. Either must be the one
+ * asked for and made for the system the install copies. */
+static const char *open_install_addon(const struct request *q, const char *name, struct addon_zip *z, int *owned)
+{
+	struct build_info build;
+	*owned = q->fd < 0 ? open_stick_addon(q->s, name, z) : -1;
+	if (q->fd < 0)
+		return *owned < 0 ? "addon_not_found" : check_addon_edition(q, z);
+	if (open_addon_zip(z, q->fd))
+		return "bad_package";
+	if (strcmp(z->name, name))
+		return "bad_request";
+	if (read_source_build(q->s->env, q->s->ops, &q->s->src, &build) || !is_addon_for_build(z, build.build))
+		return "wrong_base";
+	return check_addon_edition(q, z);
+}
+
+static const char *run_install_with(const struct request *q, const struct addon_zip *addon)
 {
 	struct checked c;
-	const char *error = check_request(q, &c);
+	char addon_result[ADDON_RESULT_MAX] = "";
+	const char *error = check_request(q, &c, addon ? addon->image_size : 0);
 	if (error)
 		return error;
 	struct install_job job = build_job(q, c.target, &c.req);
 	build_install_id(&c.state, job.id, sizeof job.id);
+	job.addon = addon;
+	job.addon_result = addon_result;
 	run_install(&job, on_progress, (void *)q, &error);
 	q->s->count = 0; /* free space changed */
+	if (!error && addon)
+		line_add(q->ok, "addon", addon_result);
+	return error;
+}
+
+/* INSTALL addon=<name>: the add-on goes into the new install's addons/ (the Google apps choice); the OK line then says
+ * how that went: addon=added, or the error, as the install itself goes on without it. */
+static const char *handle_install(const struct request *q)
+{
+	const char *name = find_field(q->m, "addon");
+	int has_addon = name && *name;
+	struct addon_zip zip;
+	int owned = -1;
+	const char *error = has_addon && ensure_source(q->s) ? "source_missing" : NULL;
+	error = error || !has_addon ? error : open_install_addon(q, name, &zip, &owned);
+	error = error ? error : run_install_with(q, has_addon ? &zip : NULL);
+	if (owned >= 0)
+		close(owned);
 	return error;
 }
 

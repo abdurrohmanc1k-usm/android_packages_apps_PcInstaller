@@ -178,7 +178,7 @@ static unsigned long long find_data_need(const struct plan_request *r)
 
 static unsigned long long find_need(const struct plan_request *r, const struct source_sizes *src)
 {
-	return src->kernel + src->initrd + find_system_need(r, src) + find_data_need(r) + PLAN_MARGIN;
+	return src->kernel + src->initrd + find_system_need(r, src) + find_data_need(r) + r->addon_size + PLAN_MARGIN;
 }
 
 int validate_plan(const struct plan_request *r, const struct partition *p, const struct source_sizes *src,

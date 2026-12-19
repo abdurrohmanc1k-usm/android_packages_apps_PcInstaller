@@ -26,6 +26,7 @@ struct plan_request {
 	int encrypt;             /* new data is encrypted (file-based encryption); 0 for an update */
 	int keep_settings;       /* a live install: the session's settings go to the new data (carry.h) */
 	char carry[CARRY_MAX + 1]; /* their key=value lines, validated; empty without keep_settings */
+	unsigned long long addon_size; /* the add-on laid in with the install (the Google apps choice); 0 without one */
 };
 
 struct plan_result {

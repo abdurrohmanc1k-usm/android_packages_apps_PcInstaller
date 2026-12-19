@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
@@ -206,6 +207,52 @@ const char *open_addon_zip(struct addon_zip *z, int fd)
 	z->image_offset = image.offset;
 	z->image_size = image.size;
 	return NULL;
+}
+
+int is_addon_for_build(const struct addon_zip *z, const char *build)
+{
+	return !*build || !*z->build || !strcmp(z->build, build);
+}
+
+/* ---- add-on zips in a folder (the live USB drive's lineage-pc-addons/) ------------------ */
+
+static int is_zip_name(const char *file)
+{
+	size_t len = strlen(file);
+	return len > 4 && !strcasecmp(file + len - 4, ".zip");
+}
+
+static int compare_names(const void *a, const void *b) { return strcmp(a, b); }
+
+/* An add-on zip that cannot be read, or another add-on, is skipped. */
+static int open_wanted_zip(const char *path, const char *name, const char *build, struct addon_zip *z)
+{
+	int fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd >= 0 && !open_addon_zip(z, fd) && !strcmp(z->name, name) && is_addon_for_build(z, build))
+		return fd;
+	if (fd >= 0)
+		close(fd);
+	return -1;
+}
+
+int find_addon_in_dir(const char *dir, const char *name, const char *build, struct addon_zip *z)
+{
+	static char files[MAX_ADDONS][NAME_MAX + 1];
+	char path[PATH_MAX];
+	int count = 0, fd = -1;
+	DIR *d = opendir(dir);
+	for (struct dirent *e; d && count < MAX_ADDONS && (e = readdir(d));)
+		if (is_zip_name(e->d_name))
+			snprintf(files[count++], sizeof files[0], "%s", e->d_name);
+	if (d)
+		closedir(d);
+	qsort(files, (size_t)count, sizeof files[0], compare_names);
+	/* google-apps-<version>-<stamp>.zip: the newest release sorts last. */
+	for (int i = count; fd < 0 && i-- > 0;) {
+		snprintf(path, sizeof path, "%s/%s", dir, files[i]);
+		fd = open_wanted_zip(path, name, build, z);
+	}
+	return fd;
 }
 
 /* ---- the install folder --------------------------------------------------------------- */

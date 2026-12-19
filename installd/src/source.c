@@ -1,5 +1,6 @@
 #include "source.h"
 
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,6 +55,31 @@ static void read_parent_name(const struct sys_env *env, const char *name, char *
 	snprintf(out, cap, "%s", is_part && realpath(path, real) ? strrchr(real, '/') + 1 : name);
 }
 
+/* The loop device whose file is <folder>/system.img (sysfs: loopN/loop/backing_file, loopN/dev). */
+static int find_system_loop(const struct sys_env *env, const char *folder, unsigned *minor)
+{
+	char dir[PATH_MAX], path[PATH_MAX * 2], file[PATH_MAX], suffix[160], dev[32];
+	unsigned major = 0;
+	int found = -1;
+	snprintf(dir, sizeof dir, "%s/block", env->sysfs);
+	snprintf(suffix, sizeof suffix, "/%s/system.img", folder);
+	size_t n = strlen(suffix);
+	DIR *d = opendir(dir);
+	for (struct dirent *e; d && found && (e = readdir(d));) {
+		if (strncmp(e->d_name, "loop", 4))
+			continue;
+		snprintf(path, sizeof path, "%s/%s/loop/backing_file", dir, e->d_name);
+		size_t len = read_text(path, file, sizeof file) ? 0 : strlen(file);
+		snprintf(path, sizeof path, "%s/%s/dev", dir, e->d_name);
+		if (len >= n && !strcmp(file + len - n, suffix) && !read_text(path, dev, sizeof dev) &&
+		    sscanf(dev, "%u:%u", &major, minor) == 2 && major == LOOP_MAJOR)
+			found = 0;
+	}
+	if (d)
+		closedir(d);
+	return found;
+}
+
 int find_live_source(const struct sys_env *env, const struct sys_ops *ops, struct live_source *out)
 {
 	static char text[64 * 1024];
@@ -62,7 +88,13 @@ int find_live_source(const struct sys_env *env, const struct sys_ops *ops, struc
 	*out = (struct live_source){ 0 };
 	if (read_text(env->cmdline, text, sizeof text) || !parse_live_cmdline(text, out->folder, sizeof out->folder))
 		return -1;
-	if (read_lines(env->mountinfo, text, sizeof text) || parse_root_device(text, &major, &minor) || major != LOOP_MAJOR)
+	if (read_lines(env->mountinfo, text, sizeof text) || parse_root_device(text, &major, &minor))
+		return -1;
+	/* With add-ons from the USB drive laid over the live system (pc-init, lineage-pc-addons/) / is an overlay, which
+	 * has no device: the system is then the loop device of <folder>/system.img. */
+	if (!major && !find_system_loop(env, out->folder, &minor))
+		major = LOOP_MAJOR;
+	if (major != LOOP_MAJOR)
 		return -1;
 	snprintf(loop, sizeof loop, "loop%u", minor);
 	if (ops->find_loop_backing(env, loop, &bmajor, &bminor) ||
@@ -74,7 +106,8 @@ int find_live_source(const struct sys_env *env, const struct sys_ops *ops, struc
 
 /* ---- mount and measure ---------------------------------------------------------------- */
 
-static int mount_any(const struct sys_env *env, const struct sys_ops *ops, const char *dev, const char *dir)
+static int mount_any(const struct sys_env *env, const struct sys_ops *ops, const char *dev, const char *dir,
+		     int read_only)
 {
 	static const char *const FALLBACK[] = { "iso9660", "vfat", "ext4", "exfat", "ntfs3", "f2fs", "btrfs" };
 	unsigned char buf[PROBE_BYTES];
@@ -84,10 +117,10 @@ static int mount_any(const struct sys_env *env, const struct sys_ops *ops, const
 	if (f)
 		fclose(f);
 	probe_fs(buf, n, &fs);
-	if (!ops->mount(env, dev, dir, find_mount_type(fs.type), 1))
+	if (!ops->mount(env, dev, dir, find_mount_type(fs.type), read_only))
 		return 0;
 	for (size_t i = 0; i < sizeof FALLBACK / sizeof *FALLBACK; i++)
-		if (!ops->mount(env, dev, dir, FALLBACK[i], 1))
+		if (!ops->mount(env, dev, dir, FALLBACK[i], read_only))
 			return 0;
 	return -1;
 }
@@ -159,13 +192,41 @@ int mount_live_source(const struct sys_env *env, const struct sys_ops *ops, stru
 	char dev[PATH_MAX], mnt[PATH_MAX / 2];
 	snprintf(dev, sizeof dev, "%s/%s", env->dev_dir, s->name);
 	build_source_mount(mnt, sizeof mnt, env);
-	if (mount_any(env, ops, dev, mnt))
+	if (mount_any(env, ops, dev, mnt, 1))
 		return -1;
 	snprintf(s->dir, sizeof s->dir, "%s/%s", mnt, s->folder);
 	if (measure_source(s))
 		return -1;
 	measure_system_tree(env, ops, s);
 	return 0;
+}
+
+/* The partition holding the live system: the source itself, or, for an ISO file (Ventoy), the partition that holds
+ * the file, behind the ISO's loop device. */
+static int find_stick_partition(const struct sys_env *env, const struct sys_ops *ops, const struct live_source *s,
+				char *out, size_t cap)
+{
+	unsigned major = 0, minor = 0;
+	if (strncmp(s->name, "loop", 4)) {
+		snprintf(out, cap, "%s", s->name);
+		return 0;
+	}
+	int failed = ops->find_loop_backing(env, s->name, &major, &minor) || read_device_name(env, major, minor, out, cap);
+	return failed ? -1 : 0;
+}
+
+/* Read-only, or read-write as pc-init keeps it for the live boot logs: the kernel refuses a second mount of a
+ * partition in another mode. */
+int mount_live_stick(const struct sys_env *env, const struct sys_ops *ops, const struct live_source *s, char *dir,
+		     size_t cap)
+{
+	char part[32], dev[PATH_MAX];
+	snprintf(dir, cap, "%s/stick", env->work);
+	make_dirs(dir, 0700);
+	if (find_stick_partition(env, ops, s, part, sizeof part))
+		return -1;
+	snprintf(dev, sizeof dev, "%s/%s", env->dev_dir, part);
+	return mount_any(env, ops, dev, dir, 1) && mount_any(env, ops, dev, dir, 0) ? -1 : 0;
 }
 
 /* ---- builds --------------------------------------------------------------------------- */
