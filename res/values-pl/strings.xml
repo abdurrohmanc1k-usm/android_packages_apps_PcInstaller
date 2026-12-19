@@ -370,4 +370,21 @@
     <string name="addon_setup_skip">Nie teraz</string>
     <string name="addon_setup_later">Uruchom ponownie później</string>
     <string name="addon_setup_restart">Uruchom ponownie teraz</string>
+    <string name="google_apps_title">Aplikacje Google</string>
+    <string name="google_apps_switch">Dołącz aplikacje Google</string>
+    <string name="google_apps_hint_download">Sklep Play i aplikacje Google gotowe przy pierwszym uruchomieniu. Zostaną pobrane podczas instalacji.</string>
+    <string name="google_apps_hint_stick">Sklep Play i aplikacje Google gotowe przy pierwszym uruchomieniu. Zostaną skopiowane z dysku USB.</string>
+    <string name="error_google_apps_offline">Nie udało się pobrać aplikacji Google. Połącz się z internetem albo wyłącz aplikacje Google.</string>
+    <string name="error_google_apps_missing">Aplikacje Google dla tej wersji nie są jeszcze dostępne. Wyłącz aplikacje Google i dodaj je po pierwszym uruchomieniu.</string>
+    <string name="summary_google_apps">Aplikacje Google</string>
+    <string name="summary_google_apps_download">Dołączone, pobierane podczas instalacji</string>
+    <string name="summary_google_apps_stick">Dołączone, kopiowane z dysku USB</string>
+    <string name="google_apps_failed_title">Nie pobrano aplikacji Google</string>
+    <string name="google_apps_failed_body">Sprawdź połączenie z internetem i naciśnij ponownie Zainstaluj albo zainstaluj bez aplikacji Google.</string>
+    <string name="google_apps_failed_room">Za mało pamięci, aby je pobrać. Zainstaluj bez aplikacji Google i dodaj je po pierwszym uruchomieniu.</string>
+    <string name="google_apps_failed_skip">Zainstaluj bez nich</string>
+    <string name="step_addon">Dodawanie aplikacji Google</string>
+    <string name="stage_addon">Aplikacje Google</string>
+    <string name="downloading_google_apps_title">Pobieranie aplikacji Google…</string>
+    <string name="done_google_apps_missing">Nie dodano aplikacji Google. Dodaj je przy pierwszym uruchomieniu lub w Aktualizacjach systemu.</string>
 </resources>

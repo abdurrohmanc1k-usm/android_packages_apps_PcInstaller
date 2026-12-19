@@ -29,10 +29,18 @@ class InstallerClient(private val transport: Transport) {
         request("INSPECT", "part" to partition, "folder" to folder) { lines -> lines.single("STATE").toInstallState() }
 
     fun check(plan: InstallPlan): DaemonResult<PlanCheck> =
-        request("CHECK", *plan.fields()) { lines -> lines.single("PLAN").toPlanCheck() }
+        request("CHECK", *plan.fields(), *plan.addonSizeFields()) { lines -> lines.single("PLAN").toPlanCheck() }
 
     fun install(plan: InstallPlan, onProgress: (InstallStep, Int) -> Unit): DaemonResult<Unit> =
         request("INSTALL", *plan.fields(), *plan.carryFields(), onLine = { m -> m.reportProgress(onProgress) }) { }
+
+    /**
+     * INSTALL with the add-on of [InstallPlan.addon]: [addon] is the zip the app downloaded, or null for the copy on the
+     * USB drive. The result is the reply's addon= field: "added", or why the install went on without it.
+     */
+    fun installWithAddon(plan: InstallPlan, addon: FileDescriptor?, onProgress: (InstallStep, Int) -> Unit): DaemonResult<String> =
+        request("INSTALL", *plan.fields(), "addon" to plan.addon, *plan.carryFields(), files = listOfNotNull(addon),
+            onLine = { m -> m.reportProgress(onProgress) }) { lines -> lines.single("OK")["addon"].orEmpty() }
 
     fun uninstall(partition: String, folder: String, onProgress: (InstallStep, Int) -> Unit): DaemonResult<Unit> =
         request("UNINSTALL", "part" to partition, "folder" to folder, onLine = { m -> m.reportProgress(onProgress) }) { }
@@ -166,6 +174,10 @@ private fun InstallPlan.fields(): Array<Pair<String, Any>> = arrayOf(
     "encrypt" to FLAGS.getValue(encrypt),
 )
 
+/** The add-on's size, so the check counts it; nothing without one. */
+private fun InstallPlan.addonSizeFields(): Array<Pair<String, Any>> =
+    if (addon.isEmpty()) emptyArray() else arrayOf("addon_size" to addonSize)
+
 /** keep_settings=1 and the blob in pieces carry0, carry1, ... (the line's fields are short); only a live install. */
 private fun InstallPlan.carryFields(): Array<Pair<String, Any>> {
     if (!keepSettings) return emptyArray()
@@ -183,6 +195,7 @@ private fun Message.toSourceInfo() = SourceInfo(
     kernel = long("kernel"), initrd = long("initrd"), system = long("system"),
     installed = toRunningInstall().takeIf { flag("installed") },
     secureBoot = flag("secure_boot"), mokEnrolled = flag("mok_enrolled"), mokQueued = flag("mok_queued"),
+    stickGoogleApps = long("stick_google_apps"),
 )
 
 private fun Message.toRunningInstall() = RunningInstall(

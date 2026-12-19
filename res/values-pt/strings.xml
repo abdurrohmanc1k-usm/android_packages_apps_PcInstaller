@@ -383,4 +383,21 @@
     <string name="addon_setup_skip">Agora não</string>
     <string name="addon_setup_later">Reiniciar depois</string>
     <string name="addon_setup_restart">Reiniciar agora</string>
+    <string name="google_apps_title">Apps do Google</string>
+    <string name="google_apps_switch">Incluir os apps do Google</string>
+    <string name="google_apps_hint_download">Play Store e apps do Google prontos na primeira inicialização. Eles são baixados durante a instalação.</string>
+    <string name="google_apps_hint_stick">Play Store e apps do Google prontos na primeira inicialização. Eles são copiados do pendrive.</string>
+    <string name="error_google_apps_offline">Não foi possível obter os apps do Google. Conecte-se à internet ou desligue os apps do Google.</string>
+    <string name="error_google_apps_missing">Os apps do Google para esta versão ainda não estão disponíveis. Desligue os apps do Google e adicione-os depois da primeira inicialização.</string>
+    <string name="summary_google_apps">Apps do Google</string>
+    <string name="summary_google_apps_download">Incluídos, baixados durante a instalação</string>
+    <string name="summary_google_apps_stick">Incluídos, copiados do pendrive</string>
+    <string name="google_apps_failed_title">Apps do Google não baixados</string>
+    <string name="google_apps_failed_body">Confira a conexão com a internet e toque em Instalar de novo, ou instale sem os apps do Google.</string>
+    <string name="google_apps_failed_room">Não há memória suficiente para baixá-los. Instale sem os apps do Google e adicione-os depois da primeira inicialização.</string>
+    <string name="google_apps_failed_skip">Instalar sem eles</string>
+    <string name="step_addon">Adicionando os apps do Google</string>
+    <string name="stage_addon">Apps do Google</string>
+    <string name="downloading_google_apps_title">Baixando os apps do Google…</string>
+    <string name="done_google_apps_missing">Os apps do Google não foram adicionados. Adicione-os na primeira inicialização ou em Atualizações do sistema.</string>
 </resources>

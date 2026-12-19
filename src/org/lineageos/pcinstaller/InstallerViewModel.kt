@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileDescriptor
 import java.util.Locale
+import org.lineageos.pcinstaller.core.AddonSetup
 import org.lineageos.pcinstaller.core.CatalogAddon
 import org.lineageos.pcinstaller.core.BootEntry
 import org.lineageos.pcinstaller.core.Carry
@@ -50,7 +51,10 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
 
     /** Holds the one file downloaded from the online list, until it is applied or another download starts. */
     private val downloadDir = File(application.filesDir, "downloads")
-    /** The add-on downloaded to go in with an update (the Google apps edition's google-apps), next to it. */
+    /**
+     * The add-on downloaded to go in with an update (the Google apps edition's google-apps), next to it; in the live
+     * session, the Google apps add-on downloaded for the install.
+     */
     private val companionDir = File(application.filesDir, "downloads-addon")
     private var companionFile: File? = null
     private var downloadCancel: DownloadCancel? = null
@@ -302,18 +306,69 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun chooseEncrypt(encrypt: Boolean) = on(FlowEvent.EncryptChosen(encrypt))
 
+    /** With the Google apps chosen and not on the USB drive, the online list must have them for this system first. */
     fun review() = runDaemon(FlowEvent::CheckFailed) { client ->
-        client.check(state.value.plan()).fold(FlowEvent::Checked, FlowEvent::CheckFailed)
+        findGoogleApps().fold({ client.check(state.value.plan()).fold(FlowEvent::Checked, FlowEvent::CheckFailed) }, FlowEvent::CheckFailed)
     }
 
+    private fun findGoogleApps(): DaemonResult<Unit> {
+        val s = state.value
+        if (!s.wantsGoogleApps() || s.hasGoogleAppsOnStick() || s.googleAppsAddon != null) return DaemonResult.Ok(Unit)
+        return OnlineUpdates.fetchCatalog()
+            .fold({ AddonSetup.findGoogleAppsFor(it, RunningSystem.read().build) }, { DaemonResult.Failed(InstallError.GOOGLE_APPS_OFFLINE) })
+            .fold({ addon -> on(FlowEvent.GoogleAppsFound(addon)); DaemonResult.Ok(Unit) }, { DaemonResult.Failed(it) })
+    }
+
+    /** The Google apps to download go first (the install starts once they are checked); otherwise the install starts now. */
     fun install() {
         if (_busy.value) return
-        val plan = state.value.plan()
-        on(FlowEvent.InstallStarted)
-        runDaemon(FlowEvent::InstallFailed) { client ->
-            client.install(withCarry(plan)) { step, percent -> on(FlowEvent.Progressed(step, percent)) }
-                .fold({ FlowEvent.Installed }, FlowEvent::InstallFailed)
+        val download = state.value.findGoogleAppsDownload()
+        if (download != null) return downloadGoogleApps(download)
+        runTask { installNow(null) }
+    }
+
+    fun chooseGoogleApps(include: Boolean) = on(FlowEvent.GoogleAppsChosen(include))
+
+    /** "Install without them": the download failed and the person goes on without the Google apps. */
+    fun installWithoutGoogleApps() {
+        if (_busy.value) return
+        on(FlowEvent.GoogleAppsSkipped)
+        install()
+    }
+
+    fun closeGoogleAppsDialog() = on(FlowEvent.GoogleAppsDialogClosed)
+
+    /** Like System updates downloads an add-on: resumed, size and sha256 checked; Cancel keeps the part for this session. */
+    private fun downloadGoogleApps(addon: CatalogAddon) {
+        val cancel = DownloadCancel().also { downloadCancel = it }
+        on(FlowEvent.GoogleAppsDownloadStarted)
+        runTask {
+            PackageDownload(addon.toEntry(Locale.getDefault().language), companionDir, cancel) { on(FlowEvent.DownloadProgressed(it)) }.run()
+                .fold({ file -> installNow(file) }, FlowEvent::GoogleAppsDownloadFailed)
         }
+    }
+
+    /** On the task's thread. addonFile: the downloaded Google apps; null for none, or for the copy on the USB drive. */
+    private fun installNow(addonFile: File?): FlowEvent {
+        val plan = withCarry(state.value.plan())
+        on(FlowEvent.InstallStarted)
+        return DaemonConnection.withClient { client -> installWith(client, plan, addonFile) }
+            ?: FlowEvent.InstallFailed(InstallError.DAEMON_UNREACHABLE)
+    }
+
+    private fun installWith(client: InstallerClient, plan: InstallPlan, addonFile: File?): FlowEvent {
+        val onStep = { step: InstallStep, percent: Int -> on(FlowEvent.Progressed(step, percent)) }
+        if (plan.addon.isEmpty()) return client.install(plan, onStep).fold({ FlowEvent.Installed }, FlowEvent::InstallFailed)
+        val file = addonFile?.let { runCatching { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }.getOrNull() }
+        if (addonFile != null && file == null) return FlowEvent.InstallFailed(InstallError.FILE_UNREADABLE)
+        return file.use { client.installWithAddon(plan, it?.fileDescriptor, onStep) }
+            .fold({ result -> onAddonInstalled(result) }, FlowEvent::InstallFailed)
+    }
+
+    /** The add-on is in the new install (or was left out): its download, in RAM on the live session, goes. */
+    private fun onAddonInstalled(result: String): FlowEvent {
+        companionDir.deleteRecursively()
+        return FlowEvent.InstalledWithAddon(result)
     }
 
     /** "Keep the settings from this session": the live session's settings travel with the install request. */

@@ -40,6 +40,14 @@ object AddonSetup {
         return DaemonResult.Ok(addon)
     }
 
+    /**
+     * The Google apps add-on of the list made for build, the live system an install copies (the install's Google apps
+     * choice): one made for another build could stop that system from starting, so it is never taken.
+     */
+    fun findGoogleAppsFor(catalog: Catalog, build: String): DaemonResult<CatalogAddon> =
+        catalog.addons.firstOrNull { it.name == GOOGLE_APPS_ADDON && it.url.isNotEmpty() && it.build.isNotEmpty() && it.build == build }
+            ?.let { DaemonResult.Ok(it) } ?: DaemonResult.Failed(InstallError.GOOGLE_APPS_MISSING)
+
     /** isActive: the running system has the add-on's folder (product/etc/pc-addons/<name>); listed: ADDONS has it. */
     fun findPresence(isActive: Boolean, listed: List<Addon>, name: String): AddonPresence = when {
         isActive -> AddonPresence.ACTIVE

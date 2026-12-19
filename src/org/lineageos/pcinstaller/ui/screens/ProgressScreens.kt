@@ -50,11 +50,14 @@ private val TASK_BODIES = mapOf(
     Task.CREATE_PARTITION to R.string.disk_task_body,
 )
 
-/** The tasks with a list of steps to tick off. */
+/** The tasks with a list of steps to tick off; the Google apps step only when they go in. */
 private val STEP_LISTS = mapOf(
-    Task.INSTALL to listOf(InstallStep.PREPARE, InstallStep.KERNEL, InstallStep.SYSTEM, InstallStep.DATA, InstallStep.BOOT),
-    Task.UPDATE to listOf(InstallStep.PREPARE, InstallStep.KERNEL, InstallStep.SYSTEM, InstallStep.BOOT),
+    Task.INSTALL to listOf(InstallStep.PREPARE, InstallStep.KERNEL, InstallStep.SYSTEM, InstallStep.ADDON, InstallStep.DATA, InstallStep.BOOT),
+    Task.UPDATE to listOf(InstallStep.PREPARE, InstallStep.KERNEL, InstallStep.SYSTEM, InstallStep.ADDON, InstallStep.BOOT),
 )
+
+/** The download screens: an update or patch from the list, and the Google apps a live install takes. */
+private val DOWNLOAD_TITLES = mapOf(Task.DOWNLOAD to R.string.downloading_title, Task.DOWNLOAD_GOOGLE_APPS to R.string.downloading_google_apps_title)
 
 /** What is being done, its percent and a bar, in one card. */
 @Composable
@@ -72,25 +75,28 @@ private fun ProgressCard(label: String, percent: Int, fraction: Float, detail: S
 
 @Composable
 fun InstallingScreen(state: FlowState, actions: Actions) {
-    if (state.task == Task.DOWNLOAD) return DownloadingScreen(state, actions)
+    DOWNLOAD_TITLES[state.task]?.let { title -> return DownloadingScreen(state, title, actions) }
     Page(
         icon = Icons.Rounded.Downloading,
         title = stringResource(TASK_TITLES.getValue(state.task)),
         body = stringResource(TASK_BODIES.getValue(state.task)),
     ) {
         ProgressCard(stringResource(Texts.step(state.step)), state.percent, state.percent / 100f)
-        STEP_LISTS[state.task]?.let { steps -> ContentCard(title = stringResource(R.string.steps_title)) { StepList(steps, state.step) } }
+        STEP_LISTS[state.task]?.let { steps ->
+            val shown = steps.filter { it != InstallStep.ADDON || state.wantsGoogleApps() }
+            ContentCard(title = stringResource(R.string.steps_title)) { StepList(shown, state.step) }
+        }
     }
 }
 
 /** Received and total size, speed and time left, with a bar that moves by fractions; Cancel keeps the part. */
 @Composable
-private fun DownloadingScreen(state: FlowState, actions: Actions) {
+private fun DownloadingScreen(state: FlowState, title: Int, actions: Actions) {
     val context = LocalContext.current
     val progress = state.download
     Page(
         icon = Icons.Rounded.Downloading,
-        title = stringResource(R.string.downloading_title),
+        title = stringResource(title),
         body = stringResource(R.string.downloading_body),
     ) {
         ProgressCard(

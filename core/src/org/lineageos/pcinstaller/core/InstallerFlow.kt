@@ -14,6 +14,8 @@ enum class Task { INSTALL, UPDATE, REMOVE, APPLY_UPDATE, APPLY_PATCH, REMOVE_PAT
     FORMAT_DISK, CREATE_ESP,
     /** A partition for LineageOS in the free space the person clicked (and a boot partition first when needed). */
     CREATE_PARTITION,
+    /** The Google apps add-on for a live install, downloaded before the install starts (it ends in InstallStarted). */
+    DOWNLOAD_GOOGLE_APPS,
 }
 
 data class FlowState(
@@ -74,6 +76,17 @@ data class FlowState(
     val isConfirmingEsp: Boolean = false,
     /** Free space the person clicked: the confirmation to make a partition there is showing. */
     val spaceToUse: SpaceOffer? = null,
+    /**
+     * "Include Google apps": a live install only. Off by default: the add-on is a download of several hundred MB (unless
+     * the USB drive has it), and the first start setup offers it too.
+     */
+    val googleApps: Boolean = false,
+    /** The online list's Google apps add-on for the live system's build, looked up by the review when it is downloaded. */
+    val googleAppsAddon: CatalogAddon? = null,
+    /** The Google apps could not be downloaded for the install: the dialog that offers to go on without them. */
+    val googleAppsError: InstallError? = null,
+    /** The install went on without the Google apps (the reply's addon= was not "added"). */
+    val isGoogleAppsMissing: Boolean = false,
 ) {
     fun keyStep(): KeyStep = when {
         source?.uefi != true -> KeyStep.NONE
@@ -87,7 +100,19 @@ data class FlowState(
 
     /** An update from a USB drive rewrites the running install as it is; otherwise the user's choices. */
     fun plan(): InstallPlan = update?.let { updatePlan() }
-        ?: InstallPlan(selected!!.name, folder, system, data, dataSize, encrypt && InstallRules.canEncryptData(selected, data), keepSettings = keepSettings && source!!.live)
+        ?: InstallPlan(selected!!.name, folder, system, data, dataSize, encrypt && InstallRules.canEncryptData(selected, data), keepSettings = keepSettings && source!!.live,
+            addon = GOOGLE_APPS_ADDON.takeIf { wantsGoogleApps() }.orEmpty(), addonSize = findGoogleAppsSize().takeIf { wantsGoogleApps() } ?: 0)
+
+    /** The Google apps go in with this install: chosen, on a live install (not an update from a USB drive). */
+    fun wantsGoogleApps(): Boolean = googleApps && source?.live == true && update == null
+
+    /** The USB drive has them for this system (lineage-pc-addons/): copied from there, nothing to download. */
+    fun hasGoogleAppsOnStick(): Boolean = (source?.stickGoogleApps ?: 0) > 0
+
+    /** What the install downloads first, or null when it needs no download. */
+    fun findGoogleAppsDownload(): CatalogAddon? = googleAppsAddon.takeIf { wantsGoogleApps() && !hasGoogleAppsOnStick() }
+
+    private fun findGoogleAppsSize(): Long = source?.stickGoogleApps?.takeIf { it > 0 } ?: googleAppsAddon?.size ?: 0
 
     private fun updatePlan(): InstallPlan {
         val running = source!!.installed!!
@@ -175,6 +200,16 @@ sealed interface FlowEvent {
     /** Back on the partitions with the new partition listed (the view model then chooses it). */
     data class SpaceCreated(val partitions: List<Partition>, val disks: List<DiskInfo>) : FlowEvent
     data class SpaceFailed(val error: InstallError) : FlowEvent
+    data class GoogleAppsChosen(val include: Boolean) : FlowEvent
+    data class GoogleAppsFound(val addon: CatalogAddon) : FlowEvent
+    data object GoogleAppsDownloadStarted : FlowEvent
+    /** Back on the review; a cancelled download shows nothing, any other failure the dialog. */
+    data class GoogleAppsDownloadFailed(val error: InstallError) : FlowEvent
+    /** "Install without them" in that dialog: the install then starts without the add-on. */
+    data object GoogleAppsSkipped : FlowEvent
+    data object GoogleAppsDialogClosed : FlowEvent
+    /** INSTALL with the add-on finished; result is its addon= field ("added", or why it was left out). */
+    data class InstalledWithAddon(val result: String) : FlowEvent
 }
 
 /** Why clicked free space cannot take a partition for LineageOS. */
@@ -219,7 +254,7 @@ object InstallerFlow {
         FlowEvent.UninstallAsked -> s.copy(isConfirmingUninstall = s.existing?.hasSystem == true)
         FlowEvent.UninstallCancelled -> s.copy(isConfirmingUninstall = false)
         FlowEvent.UninstallStarted -> startTask(s, Task.REMOVE)
-        FlowEvent.InstallStarted -> startTask(s, findTask(s))
+        FlowEvent.InstallStarted -> startTask(s.copy(isGoogleAppsMissing = false, googleAppsError = null), findTask(s))
         is FlowEvent.Progressed -> s.copy(step = e.step, percent = e.percent)
         FlowEvent.Installed -> s.copy(screen = FINISHED.getValue(s.task), percent = 100)
         is FlowEvent.InstallFailed -> s.copy(screen = Screen.FAILED, error = e.error, room = e.room)
@@ -271,7 +306,17 @@ object InstallerFlow {
         FlowEvent.SpaceStarted -> s.spaceToUse?.let { startTask(s, Task.CREATE_PARTITION) } ?: s
         is FlowEvent.SpaceCreated -> s.copy(screen = Screen.PARTITIONS, partitions = e.partitions, disks = e.disks, spaceToUse = null, error = null)
         is FlowEvent.SpaceFailed -> s.copy(screen = Screen.PARTITIONS, spaceToUse = null, error = e.error)
+        is FlowEvent.GoogleAppsChosen -> s.copy(googleApps = e.include, error = null)
+        is FlowEvent.GoogleAppsFound -> s.copy(googleAppsAddon = e.addon)
+        FlowEvent.GoogleAppsDownloadStarted -> startTask(s.copy(googleAppsError = null, download = null), Task.DOWNLOAD_GOOGLE_APPS)
+        is FlowEvent.GoogleAppsDownloadFailed -> s.copy(screen = Screen.SUMMARY, download = null, googleAppsError = shownError(e.error))
+        FlowEvent.GoogleAppsSkipped -> s.copy(googleApps = false, googleAppsError = null)
+        FlowEvent.GoogleAppsDialogClosed -> s.copy(googleAppsError = null)
+        is FlowEvent.InstalledWithAddon -> s.copy(screen = FINISHED.getValue(s.task), percent = 100, isGoogleAppsMissing = e.result != ADDON_ADDED)
     }
+
+    /** The addon= field of an install whose add-on went in. */
+    private const val ADDON_ADDED = "added"
 
     /**
      * Free space of a disk that is not the live drive, big enough for the system. On UEFI with no boot partition on any

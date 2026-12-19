@@ -26,6 +26,10 @@ class Actions(
     val cancelUseSpace: () -> Unit,
     val confirmUseSpace: () -> Unit,
     val setKeepSettings: (Boolean) -> Unit,
+    /** "Include Google apps" on a live install; the dialog after a failed download: go on without them, or close it. */
+    val chooseGoogleApps: (Boolean) -> Unit,
+    val installWithoutGoogleApps: () -> Unit,
+    val closeGoogleAppsDialog: () -> Unit,
     val start: () -> Unit,
     val back: () -> Unit,
     val choosePartition: (Partition) -> Unit,

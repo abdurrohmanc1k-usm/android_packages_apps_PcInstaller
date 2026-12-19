@@ -384,4 +384,21 @@
     <string name="addon_setup_skip">Not now</string>
     <string name="addon_setup_later">Restart later</string>
     <string name="addon_setup_restart">Restart now</string>
+    <string name="google_apps_title">Google apps</string>
+    <string name="google_apps_switch">Include Google apps</string>
+    <string name="google_apps_hint_download">Play Store and Google apps ready on the first start. They are downloaded during the install.</string>
+    <string name="google_apps_hint_stick">Play Store and Google apps ready on the first start. They are copied from the USB drive.</string>
+    <string name="error_google_apps_offline">Could not get the Google apps. Connect to the internet, or turn off Google apps.</string>
+    <string name="error_google_apps_missing">Google apps for this version are not available yet. Turn off Google apps and add them after the first start.</string>
+    <string name="summary_google_apps">Google apps</string>
+    <string name="summary_google_apps_download">Included, downloaded during the install</string>
+    <string name="summary_google_apps_stick">Included, copied from the USB drive</string>
+    <string name="google_apps_failed_title">Google apps not downloaded</string>
+    <string name="google_apps_failed_body">Check the internet connection and press Install again, or install without Google apps.</string>
+    <string name="google_apps_failed_room">Not enough memory to download them. Install without Google apps and add them after the first start.</string>
+    <string name="google_apps_failed_skip">Install without them</string>
+    <string name="step_addon">Adding the Google apps</string>
+    <string name="stage_addon">Google apps</string>
+    <string name="downloading_google_apps_title">Downloading the Google apps…</string>
+    <string name="done_google_apps_missing">Google apps were not added. Add them on the first start or in System updates.</string>
 </resources>

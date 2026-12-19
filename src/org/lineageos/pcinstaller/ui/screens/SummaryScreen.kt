@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Lock
@@ -37,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import org.lineageos.pcinstaller.R
 import org.lineageos.pcinstaller.core.DataForm
 import org.lineageos.pcinstaller.core.FlowState
+import org.lineageos.pcinstaller.core.InstallError
 
 /** One line of the review: what, and the choice made for it. */
 private class ReviewLine(val icon: ImageVector, val label: String, val value: String)
@@ -44,6 +47,9 @@ private class ReviewLine(val icon: ImageVector, val label: String, val value: St
 private val SUMMARY_TITLES = mapOf(true to R.string.summary_update_title, false to R.string.summary_title)
 private val SUMMARY_BODIES = mapOf(true to R.string.summary_update_body, false to R.string.summary_body)
 private val SUMMARY_BUTTONS = mapOf(true to R.string.update, false to R.string.install)
+private val GOOGLE_APPS_SOURCES = mapOf(true to R.string.summary_google_apps_stick, false to R.string.summary_google_apps_download)
+/** Why the Google apps download failed, as the dialog says it; anything else is the connection. */
+private val GOOGLE_APPS_FAILURES = mapOf(InstallError.NO_ROOM to R.string.google_apps_failed_room)
 
 @Composable
 private fun reviewLines(state: FlowState, isLive: Boolean): List<ReviewLine> {
@@ -62,6 +68,8 @@ private fun reviewLines(state: FlowState, isLive: Boolean): List<ReviewLine> {
             .takeIf { state.plan().encrypt },
         ReviewLine(Icons.Rounded.Sync, stringResource(R.string.summary_settings), stringResource(R.string.summary_settings_kept))
             .takeIf { isLive && state.update == null && state.keepSettings },
+        ReviewLine(Icons.Rounded.Apps, stringResource(R.string.summary_google_apps),
+            stringResource(GOOGLE_APPS_SOURCES.getValue(state.hasGoogleAppsOnStick()))).takeIf { state.wantsGoogleApps() },
     )
 }
 
@@ -87,7 +95,22 @@ fun SummaryScreen(state: FlowState, busy: Boolean, isLive: Boolean, actions: Act
         Note(stringResource(R.string.summary_boot))
         if (!check.isUefi) Note(stringResource(R.string.summary_bios))
         KeyNote(state, busy, actions)
+        GoogleAppsDialog(state, actions)
     }
+}
+
+/** The Google apps could not be downloaded: try again with Install, or go on without them. */
+@Composable
+private fun GoogleAppsDialog(state: FlowState, actions: Actions) {
+    val error = state.googleAppsError ?: return
+    AskDialog(
+        Icons.Rounded.CloudOff,
+        stringResource(R.string.google_apps_failed_title),
+        stringResource(GOOGLE_APPS_FAILURES[error] ?: R.string.google_apps_failed_body),
+        stringResource(R.string.google_apps_failed_skip),
+        actions.installWithoutGoogleApps,
+        actions.closeGoogleAppsDialog,
+    )
 }
 
 @Composable

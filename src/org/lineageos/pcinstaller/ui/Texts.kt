@@ -69,6 +69,8 @@ object Texts {
         InstallError.DOWNLOAD_DAMAGED to R.string.error_download_damaged,
         InstallError.DOWNLOAD_NO_ROOM to R.string.error_download_no_room,
         InstallError.ADDON_NOT_FOUND to R.string.error_addon_not_found,
+        InstallError.GOOGLE_APPS_OFFLINE to R.string.error_google_apps_offline,
+        InstallError.GOOGLE_APPS_MISSING to R.string.error_google_apps_missing,
     )
 
     /** An update's flavor, as the edition the person downloaded. */
@@ -93,6 +95,7 @@ object Texts {
         InstallStep.PREPARE to R.string.step_prepare,
         InstallStep.KERNEL to R.string.step_kernel,
         InstallStep.SYSTEM to R.string.step_system,
+        InstallStep.ADDON to R.string.step_addon,
         InstallStep.DATA to R.string.step_data,
         InstallStep.BOOT to R.string.step_boot,
         InstallStep.REMOVE to R.string.step_remove,
@@ -104,6 +107,7 @@ object Texts {
         InstallStep.PREPARE to R.string.stage_prepare,
         InstallStep.KERNEL to R.string.stage_kernel,
         InstallStep.SYSTEM to R.string.stage_system,
+        InstallStep.ADDON to R.string.stage_addon,
         InstallStep.DATA to R.string.stage_data,
         InstallStep.BOOT to R.string.stage_boot,
     )

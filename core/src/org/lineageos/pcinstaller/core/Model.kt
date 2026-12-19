@@ -16,6 +16,8 @@ data class SourceInfo(
     val mokEnrolled: Boolean = false,
     /** MokManager will ask to enroll the key on the next start. */
     val mokQueued: Boolean = false,
+    /** Live: the image size of the Google apps add-on in lineage-pc-addons/ on the USB drive, made for this system; 0 without one. */
+    val stickGoogleApps: Long = 0,
 ) {
     val copyBytes: Long get() = kernel + initrd + system
 }
@@ -93,6 +95,9 @@ data class InstallPlan(
     val keepSettings: Boolean = false,
     /** The key=value lines of the session's settings (SessionSettings), sent only with [keepSettings]. */
     val carry: String = "",
+    /** A live install: the add-on laid in with the system (the Google apps choice), or empty; [addonSize] bytes. */
+    val addon: String = "",
+    val addonSize: Long = 0,
 )
 
 enum class SystemForm(val wire: String) {
@@ -106,7 +111,7 @@ enum class SystemForm(val wire: String) {
 enum class DataForm(val wire: String) { IMAGE("image"), FOLDER("folder"), KEEP("keep") }
 
 enum class InstallStep(val wire: String) {
-    PREPARE("prepare"), KERNEL("kernel"), SYSTEM("system"), DATA("data"), BOOT("boot"), REMOVE("remove"),
+    PREPARE("prepare"), KERNEL("kernel"), SYSTEM("system"), ADDON("addon"), DATA("data"), BOOT("boot"), REMOVE("remove"),
     FINISH("finish"), UNKNOWN("");
 
     companion object {
@@ -310,8 +315,11 @@ enum class InstallError(val code: String) {
     DOWNLOAD_CANCELLED("download_cancelled"),
     /** The update and the add-on that comes with it do not both fit in the app's download folder. */
     DOWNLOAD_NO_ROOM("download_no_room"),
-    /** INSTALL_ADDON: the online list has no add-on of that name. */
+    /** INSTALL_ADDON: the online list has no add-on of that name. INSTALL: the add-on left the USB drive. */
     ADDON_NOT_FOUND("addon_not_found"),
+    /** The Google apps choice of an install: the online list could not be reached, or has none for this system's build. */
+    GOOGLE_APPS_OFFLINE("google_apps_offline"),
+    GOOGLE_APPS_MISSING("google_apps_missing"),
     UNKNOWN("unknown");
 
     companion object {

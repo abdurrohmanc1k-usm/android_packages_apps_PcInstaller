@@ -36,6 +36,26 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     else on the disk is touched.
   - **Keep the settings:** a checkbox on the install screen (on by default, live installs only). See "Keep the
     settings" below.
+  - **Include Google apps:** a switch on the install screen (live installs only, off by default: it is a download of
+    several hundred MB, and the first start setup offers the same add-on). When it is on, the new install gets the
+    `google-apps` add-on in its `addons/` before its first start, written exactly as System updates > Add-ons writes
+    it, so the first start already has Google Play services, the Play Store and the Google apps, and updates keep it
+    (the install reads as `microg` with the add-on, like any install that added it later). The add-on must be the one
+    made for the live system's build (`build` of the list entry and of its `addon.json` equal to
+    `ro.system.build.date.utc`); one made for another build is never taken. Where it comes from:
+    - **The USB drive:** a `google-apps-*.zip` in `lineage-pc-addons/` at the root of the partition that holds the live
+      system (the same folder pc-init lays over the live session, see the device README, "Google apps in the live
+      session"). pc-installd looks there itself (`INFO stick_google_apps=`, the image size, 0 without one) and the
+      hint says it is copied from the drive. A drive that is only the ISO (written with dd or Etcher) has no such
+      folder; then the add-on is downloaded.
+    - **A download:** "Next" fetches the online list and looks up the add-on for this build; without a connection the
+      form says "Could not get the Google apps. Connect to the internet, or turn off Google apps." and a list without
+      one for this build says to turn the switch off and add the apps after the first start. "Install" then downloads
+      the zip (into the app's files, which is RAM in the live session; Cancel keeps the part for a retry), checks size
+      and sha256 like System updates, and only then starts the install with the zip's descriptor. A failed download
+      returns to the review with a dialog: press Install to try again, or "Install without them".
+    - The add-on step never fails the install. When it could not be written the install finishes anyway and the last
+      screen says "Google apps were not added. Add them on the first start or in System updates."
 - **Window:** a centered, adaptive container (`ui/components/Shell.kt`): a step rail on the left (Welcome, Disk,
   Options, Review, Install) on wide windows, the same steps as a header with a progress bar on narrow ones. Disks
   are cards with a size bar of their partitions; Back is bottom left and the main action bottom right; Esc goes
@@ -163,6 +183,7 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     system.new.img / system.new/ an update from a package, staged; pc-init puts it in place on the next boot
     update-locale                the app's language for pc-init's update screen
     patches/NAME.img, NAME.json  a patch's overlay image and manifest (plus replaced_kernel/replaced_initrd)
+    addons/NN-NAME.img, .json    add-ons laid over the system (the install's Google apps choice, System updates)
 
 `data.img` is made with ext4's `encrypt` and `verity` features, which alone encrypt nothing. New data is encrypted
 (file-based encryption, each person's files protected by their PIN or password) only when the person turned on
@@ -302,6 +323,10 @@ loglevel=4 pc.src=<folder> pc.id=<id> quiet`.
 Android's root and switches root, which hides `/mnt/src`. pc-installd reads `pc.live=1` and `pc.src=` from
 `/proc/cmdline`, takes the device of `/` from `/proc/self/mountinfo` (a loop device), asks the loop device for
 its backing device (`LOOP_GET_STATUS64`) and mounts that partition again, read-only, at `/mnt/pc-installd/src`.
+With add-ons from the USB drive laid over the live session, `/` is an overlay with no device: the loop device whose
+`loop/backing_file` (sysfs) ends in `/<folder>/system.img` is taken instead. The partition holding the live system
+(the source, or behind the ISO's loop device for an ISO file on Ventoy) is mounted at `/mnt/pc-installd/stick` only to
+look into `lineage-pc-addons/`, read-only or, when pc-init keeps it read-write for the boot logs, read-write.
 The ISO must hold `<folder>/{kernel,initrd.img,system.img,grubx64.efi,shimx64.efi,mmx64.efi,
 ENROLL_THIS_KEY_IN_MOKMANAGER.der,install-live.id}` and `<folder>/grub-pc/{boot.img,core.img,i386-pc/}`.
 
@@ -359,11 +384,11 @@ data lines, then `OK` or `ERR code=<error>`.
 
 | Request | Data lines | Meaning |
 |---|---|---|
-| `INFO` | `INFO version=4 uefi= secure_boot= mok_enrolled= mok_queued= live= source= folder= kernel= initrd= system= installed= install_part= install_folder= install_system=image/folder install_version= install_build_utc=` | the live source (sizes in bytes) or the running install; `mok_enrolled`: shim trusts the source's key, `mok_queued`: MokManager will ask for it (both 0 without a source or UEFI) |
+| `INFO` | `INFO version=4 uefi= secure_boot= mok_enrolled= mok_queued= live= source= folder= kernel= initrd= system= stick_google_apps= installed= install_part= install_folder= install_system=image/folder install_version= install_build_utc=` | the live source (sizes in bytes; `stick_google_apps`: the image size of the Google apps add-on in `lineage-pc-addons/` on the live USB drive made for the source's build, 0 without one) or the running install; `mok_enrolled`: shim trusts the source's key, `mok_queued`: MokManager will ask for it (both 0 without a source or UEFI) |
 | `LIST` | `PART name= disk= fs= label= size= free= esp= source= usable= reason= folders= max_file=` | one per partition or whole-disk file system; `reason` is an error code when `usable=0` |
 | `INSPECT part= folder=` | `STATE system= data= old=<bytes>` | what the folder already holds |
-| `CHECK part= folder= system=image/folder data=image/folder/keep data_size= encrypt=0/1` | `PLAN mode=install/update need= free= boot=uefi/bios esp=` | validates without writing; `need` is kernel, initrd, the system (`system=folder`: the extracted files, measured once from the source's image in whole 4 KiB blocks, as the compressed EROFS image is far smaller), the data (`image`: its size, a new `folder`: 2 GiB left free for it, `keep`: nothing) and a 256 MiB margin (#361) |
-| `INSTALL` (same fields as `CHECK`, plus `keep_settings=0/1 carry0= ... carry6=`) | `PROGRESS step=prepare/kernel/system/data/boot/finish percent=0..100` | validates again, then installs or updates; `keep_settings=1` with the blob in `carry0..carry6` (pieces of at most 160 bytes, joined in order, 1024 bytes in all) keeps the live session's settings (see "Keep the settings") |
+| `CHECK part= folder= system=image/folder data=image/folder/keep data_size= encrypt=0/1 [addon_size=]` | `PLAN mode=install/update need= free= boot=uefi/bios esp=` | validates without writing; `need` is kernel, initrd, the system (`system=folder`: the extracted files, measured once from the source's image in whole 4 KiB blocks, as the compressed EROFS image is far smaller), the data (`image`: its size, a new `folder`: 2 GiB left free for it, `keep`: nothing), the add-on the install will lay in (`addon_size`) and a 256 MiB margin (#361) |
+| `INSTALL` (same fields as `CHECK`, plus `keep_settings=0/1 carry0= ... carry6=` and `addon=` [+fd]) | `PROGRESS step=prepare/kernel/system/addon/data/boot/finish percent=0..100`, then `OK [addon=]` | validates again, then installs or updates; `keep_settings=1` with the blob in `carry0..carry6` (pieces of at most 160 bytes, joined in order, 1024 bytes in all) keeps the live session's settings (see "Keep the settings"); `addon=google-apps` lays that add-on into the new install's `addons/` (the descriptor sent with the line, or else the newest matching zip in `lineage-pc-addons/` of the live USB drive): it must be made for the build being installed (`wrong_base`; `addon_not_found` when the drive has none), counts in `need`, and never fails the install: `OK addon=added`, or `addon=<error>` when it was left out |
 | `UNINSTALL part= folder=` | `PROGRESS step=prepare/remove/boot/finish percent=` | removes the install and its menu entries |
 | `FIND_UPDATE` | `UPDATE source= version= build_utc= current_version= current_utc= newer=0/1 mok_enrolled= mok_queued=` | installed system: finds a live USB drive and makes it the source of the next `INSTALL` |
 | `ENROLL_KEY` | `MOK password=<8 digits>` | queues the source's key for MokManager (`source_missing` without it, `efi_failed` when the variables cannot be written) |
@@ -463,7 +488,9 @@ leaves it.
 hint), `mount_failed_generic` (any other file system), `copy_failed`, `data_failed`,
 `esp_failed`, `efi_failed`, `boot_failed`, `menu_failed`, `no_loaders`, `io_error`, `not_installed`, `running_system`,
 `no_update_source`, `no_menu`, and for the package commands `bad_package`, `bad_signature`, `no_certificate`,
-`wrong_flavor`, `wrong_base`, `no_room`, `io`, and for add-ons `addon_included`. The app adds `daemon_unreachable`, `file_unreadable` (the
+`wrong_flavor`, `wrong_base`, `no_room`, `io`, and for add-ons `addon_included` and `addon_not_found` (`INSTALL addon=` without a
+descriptor and no such zip on the USB drive). The app adds `google_apps_offline` and `google_apps_missing` (the
+install's Google apps choice: the online list cannot be reached, or has no add-on for this build), `daemon_unreachable`, `file_unreadable` (the
 picked file cannot be opened), `network` and `catalog_unreadable` (the online list), `download_failed` and
 `download_damaged` (size or sha256 not the list's), and for the disk work through pc-disksd `disk_busy` (the disk is
 the live drive, in use, or protected), `disk_not_empty`, `format_disk_failed`, `esp_no_space` and `partition_failed`

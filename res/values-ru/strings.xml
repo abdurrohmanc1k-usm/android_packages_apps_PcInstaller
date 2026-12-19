@@ -382,4 +382,21 @@
     <string name="addon_setup_skip">Не сейчас</string>
     <string name="addon_setup_later">Перезагрузить позже</string>
     <string name="addon_setup_restart">Перезагрузить сейчас</string>
+    <string name="google_apps_title">Приложения Google</string>
+    <string name="google_apps_switch">Добавить приложения Google</string>
+    <string name="google_apps_hint_download">Play Маркет и приложения Google готовы при первом запуске. Они загружаются во время установки.</string>
+    <string name="google_apps_hint_stick">Play Маркет и приложения Google готовы при первом запуске. Они копируются с USB-накопителя.</string>
+    <string name="error_google_apps_offline">Не удалось получить приложения Google. Подключитесь к интернету или отключите приложения Google.</string>
+    <string name="error_google_apps_missing">Приложения Google для этой версии пока недоступны. Отключите приложения Google и добавьте их после первого запуска.</string>
+    <string name="summary_google_apps">Приложения Google</string>
+    <string name="summary_google_apps_download">Добавляются, загрузка во время установки</string>
+    <string name="summary_google_apps_stick">Добавляются, копирование с USB-накопителя</string>
+    <string name="google_apps_failed_title">Приложения Google не загружены</string>
+    <string name="google_apps_failed_body">Проверьте подключение к интернету и снова нажмите «Установить» или установите без приложений Google.</string>
+    <string name="google_apps_failed_room">Недостаточно памяти для загрузки. Установите без приложений Google и добавьте их после первого запуска.</string>
+    <string name="google_apps_failed_skip">Установить без них</string>
+    <string name="step_addon">Добавление приложений Google</string>
+    <string name="stage_addon">Приложения Google</string>
+    <string name="downloading_google_apps_title">Загрузка приложений Google…</string>
+    <string name="done_google_apps_missing">Приложения Google не добавлены. Добавьте их при первом запуске или в разделе «Обновления системы».</string>
 </resources>

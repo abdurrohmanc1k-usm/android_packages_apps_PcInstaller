@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Restore
@@ -91,6 +92,7 @@ fun FormsScreen(state: FlowState, busy: Boolean, isLive: Boolean, actions: Actio
             }
         }
         if (isLive && state.update == null) KeepSettingsCard(state, busy, actions)
+        if (isLive && state.update == null) GoogleAppsCard(state, busy, actions)
         if (existing.hasSystem) UninstallButton(busy, actions)
         if (state.isConfirmingUninstall) {
             ConfirmDialog(stringResource(R.string.uninstall_title), stringResource(R.string.uninstall_body),
@@ -130,6 +132,18 @@ private fun KeepSettingsCard(state: FlowState, busy: Boolean, actions: Actions) 
             }
             Checkbox(checked = state.keepSettings, onCheckedChange = null, enabled = !busy)
         }
+    }
+}
+
+/** The hint says where they come from: the USB drive (lineage-pc-addons/), or a download during the install. */
+private val GOOGLE_APPS_HINTS = mapOf(true to R.string.google_apps_hint_stick, false to R.string.google_apps_hint_download)
+
+/** Live install only: the Google apps add-on goes into the new install, so the first start has the Play Store. Off by default. */
+@Composable
+private fun GoogleAppsCard(state: FlowState, busy: Boolean, actions: Actions) {
+    ContentCard(title = stringResource(R.string.google_apps_title), icon = Icons.Rounded.Apps, accent = Accent.TERTIARY) {
+        SwitchRow(stringResource(R.string.google_apps_switch), stringResource(GOOGLE_APPS_HINTS.getValue(state.hasGoogleAppsOnStick())),
+            state.googleApps, !busy, actions.chooseGoogleApps)
     }
 }
 

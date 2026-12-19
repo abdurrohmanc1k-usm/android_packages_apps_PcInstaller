@@ -55,6 +55,7 @@ fun DoneScreen(state: FlowState, busy: Boolean, actions: Actions) {
         primary = PrimaryAction(stringResource(R.string.done_reboot), actions.reboot, icon = Icons.Rounded.PowerSettingsNew),
         actions = { SecondaryButton(stringResource(R.string.done_close), onClick = actions.close) },
     ) {
+        if (state.isGoogleAppsMissing) Note(stringResource(R.string.done_google_apps_missing))
         if (state.task in KEY_TASKS) KeyNote(state, busy, actions)
     }
 }
