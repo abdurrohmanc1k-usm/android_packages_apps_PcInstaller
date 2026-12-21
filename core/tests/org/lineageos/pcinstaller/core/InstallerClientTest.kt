@@ -164,7 +164,7 @@ class InstallerClientTest {
     fun aFullDiskReportsWhichPartitionAndHowMuchIsMissing() {
         val t = ScriptedTransport(mapOf("APPLY_PACKAGE" to listOf(
             "ROOM disk=nvme0n1p9 free=1000 need=6000 old=5000", "ERR code=no_room")))
-        val result = InstallerClient(t).applyPackage(FileDescriptor(), "pt-BR") { _, _ -> }
+        val result = InstallerClient(t).applyPackage(FileDescriptor(), "pt-BR", { _, _ -> })
         assertEquals(DaemonResult.Failed(InstallError.NO_ROOM, RoomShortage("nvme0n1p9", 1000, 6000, 5000)), result)
         assertEquals(5000L, (result as DaemonResult.Failed).room?.missing)
         assertEquals(true, result.room?.isFixedByDroppingPrevious)
